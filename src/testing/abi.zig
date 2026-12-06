@@ -590,10 +590,11 @@ test "header-side drift: a field added, retyped signed, or retyped int" {
 
 test "the reverse sweep refuses a header function no module binds, or one deleted" {
     @setEvalBranchQuota(1_000_000);
-    // A header function no object defines, by its type alone: a C-convention stub, which the
-    // sweeps read as an extern does, and which leaves no symbol for a linker to resolve.
+    // A header function no C object defines, by its type alone: an exported stub, which the
+    // sweeps read by its type as they read an extern, which defines its own symbol so a linker
+    // has none to resolve, and whose C name its export fixes.
     const Header = struct {
-        pub fn meshopt_futureThing(destination: [*]u32, count: usize) callconv(.c) void {
+        pub export fn meshopt_futureThing(destination: [*]u32, count: usize) void {
             _ = destination;
             _ = count;
         }
@@ -631,8 +632,8 @@ test "a shim extern widened, or a forwarder declared in the header only, is caug
     }).drift, "shim function zmeshopt_shim_opacityMapMeasure parameter 9");
     const Header = struct {
         pub const zmeshopt_shim_analyzeCoverage = h.zmeshopt_shim_analyzeCoverage;
-        // A forwarder no object defines: a C-convention stub, by its type alone.
-        pub fn zmeshopt_shim_futureThing(first: f32, destination: [*]u32) callconv(.c) void {
+        // A forwarder no C object defines: an exported stub, by its type alone.
+        pub export fn zmeshopt_shim_futureThing(first: f32, destination: [*]u32) void {
             _ = first;
             _ = destination;
         }
@@ -643,10 +644,13 @@ test "a shim extern widened, or a forwarder declared in the header only, is caug
     try expectDrift(comptime sweepShim(Bound1, Header).drift, "does not bind it, so the forwarder is unreachable");
 }
 
-/// A late-float C function no object defines, for the sweep to count by its type.
-fn futureLate(p0: usize, p1: usize, p2: usize, p3: usize, p4: usize, p5: usize, p6: usize, x: f32) callconv(.c) void {
-    _ = .{ p0, p1, p2, p3, p4, p5, p6, x };
-}
+/// A late-float C function no C object defines, for the sweep to count by its type: an
+/// exported stub, so each struct naming it binds it by its C name.
+const planted = struct {
+    export fn meshopt_futureLate(p0: usize, p1: usize, p2: usize, p3: usize, p4: usize, p5: usize, p6: usize, x: f32) void {
+        _ = .{ p0, p1, p2, p3, p4, p5, p6, x };
+    }
+};
 
 test "the hazard shapes are recognised and counted" {
     try std.testing.expect(comptime hasLateFloat(fn (u8, u8, u8, u8, u8, u8, u8, f32) callconv(.c) void));
@@ -656,12 +660,12 @@ test "the hazard shapes are recognised and counted" {
     try std.testing.expect(!comptime hasFloatAggregateReturn(@TypeOf(h.meshopt_analyzeOverdraw)));
     try std.testing.expect(!comptime hasFloatAggregateReturn(@TypeOf(h.meshopt_computeSphereBounds)));
     // A late-float extern added to a module raises the pinned count. No object defines it: the
-    // module's and the header's are C-convention stubs, read by their type alone.
+    // module's and the header's are the one exported stub, read by its type alone.
     const Planted = struct {
-        pub const meshopt_futureLate = futureLate;
+        pub const meshopt_futureLate = planted.meshopt_futureLate;
     };
     const Header = struct {
-        pub const meshopt_futureLate = futureLate;
+        pub const meshopt_futureLate = planted.meshopt_futureLate;
     };
     const swept = comptime sweepOurs(.{Planted}, Header);
     try std.testing.expect(swept.drift == null);
