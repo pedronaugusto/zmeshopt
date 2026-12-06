@@ -7,6 +7,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 
 ## [Unreleased]
 
+### Changed
+
+- The hardened tier fuzzes the suite's properties in the sanitized SIMD arm alone, the new
+  `test-ubsan` step: the suite runs in three arms, and Zig keeps a fuzz test's corpus by its
+  name, so fuzzing every arm had them contend for one.
+
 ## [0.3.0] - 2026-10-25
 
 ### Breaking

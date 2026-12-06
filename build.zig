@@ -161,14 +161,20 @@ pub fn dev(b: *std.Build, tools: type) void {
     // C++ a consumer links is the C++ tested.
     //=====================================================================
 
-    const arms = [_]struct { name: []const u8, options: Options }{
-        .{ .name = "zmeshopt-tests-ubsan", .options = .{ .sanitize_c = true } },
+    const arms = [_]struct { name: []const u8, options: Options, fuzzed: bool = false }{
+        .{ .name = "zmeshopt-tests-ubsan", .options = .{ .sanitize_c = true }, .fuzzed = true },
         .{ .name = "zmeshopt-tests", .options = .{} },
         .{ .name = "zmeshopt-tests-scalar", .options = .{ .sanitize_c = true, .simd = false } },
     };
+    // The sanitized SIMD arm alone: the one binary the hardened tier fuzzes. Zig keeps a fuzz
+    // test's corpus by its name, so the same properties fuzzed in every arm would contend for
+    // one corpus, which preflight's campaign refuses by name.
+    const ubsan_step = b.step("test-ubsan", "Run the zmeshopt tests against the C++ under the undefined-behaviour sanitizer, SIMD kernels, alone");
     for (arms) |arm| {
         const tests = suite(b, p, target, optimize, arm.name, arm.options, filters);
-        test_step.dependOn(&b.addRunArtifact(tests).step);
+        const run = b.addRunArtifact(tests);
+        test_step.dependOn(&run.step);
+        if (arm.fuzzed) ubsan_step.dependOn(&run.step);
         check_step.dependOn(&tests.step);
     }
 
@@ -258,11 +264,12 @@ pub fn dev(b: *std.Build, tools: type) void {
     verify.step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = vendor.root_module })).step);
     b.step("check-vendor", "Prove libs/meshoptimizer is upstream at the pinned commit").dependOn(&verify.step);
 
-    // The hardened tier runs the suite's properties with runtime safety on;
-    // zmeshopt runs no threads of its own.
+    // The hardened tier runs the suite's properties with runtime safety on and
+    // fuzzes them in the sanitized SIMD arm alone (`test-ubsan`); zmeshopt runs
+    // no threads of its own.
     preflight.addCi(b, p, .{
         .tests = test_step,
-        .hardened = .{},
+        .hardened = .{ .fuzz_step = "test-ubsan" },
         // Each binding against the same upstream work called directly from C.
         .bench = .{
             .programs = &.{.{ .name = "zmeshopt-bench", .source = "bench/binding.zig" }},
