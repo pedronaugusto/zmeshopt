@@ -61,14 +61,18 @@ const late_float_verdict: Verdict = switch (builtin.zig_backend) {
 };
 
 // Measured broken under stage2_x86_64 on x86_64-linux and under stage2_llvm on
-// aarch64-linux and aarch64-macos; measured exact under stage2_llvm on
-// x86_64-linux since Zig 0.17 (hosted CI's ReleaseSafe, ReleaseFast and
-// hardened jobs, every arm), and under both backends on windows, whose ABI
-// returns a 16-byte struct through a hidden pointer rather than the float
-// registers the other ABIs use.
+// aarch64-linux, aarch64-macos and aarch64-windows (hosted CI's windows-11-arm
+// jobs); measured exact under stage2_llvm on x86_64-linux since Zig 0.17
+// (hosted CI's ReleaseSafe, ReleaseFast and hardened jobs, every arm), and
+// under both backends on x86_64-windows, whose ABI returns a 16-byte struct
+// through a hidden pointer rather than the float registers the other ABIs use.
 const struct_return_verdict: Verdict = switch (builtin.zig_backend) {
     .stage2_llvm => switch (builtin.target.os.tag) {
-        .windows => .exact,
+        .windows => switch (builtin.target.cpu.arch) {
+            .x86_64 => .exact,
+            .aarch64 => .broken,
+            else => .unmeasured,
+        },
         .linux => switch (builtin.target.cpu.arch) {
             .x86_64 => .exact,
             .aarch64 => .broken,
