@@ -267,6 +267,8 @@ fn suite(b: *std.Build, p: *std.Build, target: std.Build.ResolvedTarget, optimiz
             .root_source_file = p.path("src/zmeshopt.zig"),
             .target = target,
             .optimize = optimize,
+            // The canaries' C mirrors read upstream's header, which includes <assert.h>.
+            .link_libc = true,
             .imports = moduleImports(p, target, optimize),
         }),
     });
