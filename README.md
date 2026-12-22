@@ -137,11 +137,11 @@ manifest; the Zig toolchain compiles the C++.
 Nine functions whose caller shapes Zig 0.16.0 miscompiled on linux and macos
 cross through clang-compiled forwarders, which the idiomatic layer uses on
 every target; calling those nine through `zmeshopt.c` directly bypasses the
-forwarders. The forwarders' verdicts were measured on Zig 0.16.0; whether
-0.17.0 still needs them on linux and macos is not established. zmeshopt
-handles no file format. [docs/design.md](docs/design.md) has the forwarders
-and the tests that hold them, the refusals, what upstream does that the
-binding cannot change, and how to move to a new upstream release.
+forwarders. On Zig 0.17 one shape is still miscompiled, `analyzeCoverage`'s
+struct return on aarch64. zmeshopt handles no file format.
+[docs/design.md](docs/design.md) has the forwarders and the tests that hold
+them, the refusals, what upstream does that the binding cannot change, and how
+to move to a new upstream release.
 
 ## Testing
 

@@ -12,6 +12,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 - The build options are gone, and with them `zmeshopt.options`: `shared`,
   `simd` and `sanitize_c`. The library is static, with upstream's SIMD
   kernels, and no option a consumer's build turns can change it.
+- `Call` gains `generate_normals`, `remesh` and `remesh_bound`, which an
+  exhaustive switch over it has to name.
+- `SimplifyOptions._padding`, and `c.simplify.SimplifyOptions._padding` which
+  it is, narrows from `u25` to `u23` for the two new options, and `c.modules`
+  lists the two new modules, `c.normals` and `c.remesh`.
 
 ### Added
 

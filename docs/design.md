@@ -238,29 +238,28 @@ fixes a backend fails the watch and the shim is retired rather than kept.
 The ABI check pins the counts of both shapes, so a release that brings a
 new one is refused until the shim covers it.
 
-**The verdict tables were measured on Zig 0.16.0, and 0.17.0's verdict for
-linux and macos is NOT ESTABLISHED.** What is known:
+**On Zig 0.17 the late float is fixed and the struct return is broken on
+aarch64 alone.** Measured by the watch in this package's hosted CI and its
+Windows gate:
 
-- On Windows under 0.17.0 both shapes arrive exact, as they did on 0.16.0
-  (measured, this package's gate).
-- Reading the code a 0.17 development build emitted
-  (`0.17.0-dev.1978+c961124d9`, 2026-09-03, clang as the oracle) found both
-  x86-64 shapes fixed: the late float loads into `xmm0` rather than `xmm6`
-  under the self-hosted backend, and the struct returns in `xmm0:xmm1`
-  rather than `rax:rdx` under both backends. On aarch64 the struct still
-  arrives in `x0`/`x1` where clang uses `s0`-`s3`. That is a read of a
-  development build, not a run of 0.17.0.
-- One defect accounts for every broken cell: the C ABI classifier does not
-  look through array fields. `{ [3]f32, f32 }` is a homogeneous aggregate of
-  four floats; four scalar `f32` fields classify correctly on every backend
-  and version measured here. Zig's own `test/c_abi/main.zig` opens
-  `test "struct [3]f32"` by skipping aarch64 among others (read 2026-09-03).
+| | late float | struct return |
+|---|---|---|
+| x86_64-linux, self-hosted backend | exact (0.17.1, 2026-12-22) | exact (0.17.1, 2026-12-22) |
+| x86_64-linux, LLVM | exact | exact |
+| x86_64-windows, both backends | exact | exact |
+| aarch64-linux, aarch64-macos, aarch64-windows, LLVM | exact | broken |
+
+One defect accounts for the broken cell: the C ABI classifier does not look
+through array fields. `{ [3]f32, f32 }` is a homogeneous aggregate of four
+floats; four scalar `f32` fields classify correctly on every backend and
+version measured here. Zig's own `test/c_abi/main.zig` opens
+`test "struct [3]f32"` by skipping aarch64 among others (read 2026-09-03).
 
 The shapes the shim itself uses (a leading float, an out-parameter) give the
-classifier nothing to get wrong. If the watch fails on linux or macos under
-0.17.0, the cells flip to exact and the forwarders it no longer needs are
-retired in their own change; the aarch64 struct return keeps
+classifier nothing to get wrong. The aarch64 struct return keeps
 `analyzeCoverage` rerouted until the classifier handles array fields there.
+The eight late-float forwarders have no measured pair left to work around, so
+they can be retired, in a change of their own.
 
 ## Binding conventions
 
