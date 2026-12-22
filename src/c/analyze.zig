@@ -1,7 +1,7 @@
 //! meshoptimizer C declarations: cache, fetch, overdraw and coverage
 //! analyzers.
 //!
-//! Mirrors the analysis region of `libs/meshoptimizer/src/meshoptimizer.h`
+//! Mirrors the analysis region of `meshoptimizer.h`
 //! exactly; listed in `src/c.zig` for the ABI cross-check. All four return
 //! their statistics struct BY VALUE.
 

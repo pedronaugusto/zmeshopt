@@ -9,8 +9,8 @@
  * the toolchain watch that says when the shim can go;
  * the zmeshopt_canary_shim_* set mirrors src/abi_shim.c's reordered shapes
  * — the path the package actually ships — and must be bit-exact on every
- * backend. src/testing/abi.zig pins the raw late-float count at 8; a
- * re-vendor that adds one must extend this file and that count together.
+ * backend. src/testing/abi.zig pins the raw late-float count at 8; an
+ * upgrade that adds one must extend this file and that count together.
  */
 #include <stddef.h>
 

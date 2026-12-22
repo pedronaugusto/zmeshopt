@@ -1,6 +1,6 @@
 //! meshoptimizer C declarations: mesh, point cloud and prune simplifiers.
 //!
-//! Mirrors the simplifier region of `libs/meshoptimizer/src/meshoptimizer.h`
+//! Mirrors the simplifier region of `meshoptimizer.h`
 //! exactly; listed in `src/c.zig` for the ABI cross-check.
 //!
 //! Upstream declares the option bits as anonymous enums taken as
@@ -29,14 +29,21 @@ pub const SimplifyOptions = packed struct(u32) {
     /// More regular triangle sizes and shapes, at some cost to geometric and
     /// attribute quality (`meshopt_SimplifyRegularize`).
     regularize: bool = false,
-    /// EXPERIMENTAL upstream: allow collapses across attribute
+    /// Allow collapses across attribute
     /// discontinuities except at vertices tagged `.protect`
     /// (`meshopt_SimplifyPermissive`).
     permissive: bool = false,
     /// Lighter variant of `.regularize`, at a small quality cost
     /// (`meshopt_SimplifyRegularizeLight`).
     regularize_light: bool = false,
-    _padding: u25 = 0,
+    /// EXPERIMENTAL upstream: preserve fold lines between opposite-facing
+    /// triangles, at a small performance cost
+    /// (`meshopt_SimplifyPreserveFolds`).
+    preserve_folds: bool = false,
+    /// EXPERIMENTAL upstream: clamp attribute error to position error's
+    /// scale (`meshopt_SimplifyErrorClamped`).
+    error_clamped: bool = false,
+    _padding: u23 = 0,
 };
 
 /// Per-vertex flags for the `vertex_lock` arrays (upstream

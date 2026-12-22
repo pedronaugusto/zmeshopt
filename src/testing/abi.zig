@@ -1,5 +1,5 @@
 //! Comptime cross-check: the hand-written externs in `src/c/` against the
-//! vendored `meshoptimizer.h`, and `src/shim.zig` against `src/abi_shim.h`,
+//! installed `meshoptimizer.h`, and `src/shim.zig` against `src/abi_shim.h`,
 //! translated by the build for the test module alone as `meshoptimizer_h`
 //! (the shipped module stays translate-c-free), compared per declaration via
 //! reflection; an unclassified declaration errors at compile time.
@@ -163,7 +163,7 @@ fn checkFnType(comptime what: []const u8, comptime Ours: type, comptime Theirs: 
 // 2026-09-02): a float argument after more than 6 integer-class parameters,
 // and a small all-float struct returned by value. meshoptimizer's ABI is
 // upstream's and has both, so the idiomatic layer crosses those functions
-// through `src/abi_shim.c`. The counts are pinned below, so a re-vendor
+// through `src/abi_shim.c`. The counts are pinned below, so an upgrade
 // that adds one is a conscious act of extending the shim.
 //=============================================================================
 
@@ -468,17 +468,17 @@ test "ABI: src/c/ agrees with meshoptimizer.h, and binds all of it" {
     if (theirs.drift) |d| @compileError("zmeshopt ABI drift: " ++ d);
     if (forwarders.drift) |d| @compileError("zmeshopt ABI drift: " ++ d);
 
-    // The counted surface of meshoptimizer v1.2. Floors, not equalities, for
+    // The counted surface of meshoptimizer v1.3. Floors, not equalities, for
     // all but functions: the reverse sweep fails on an unbound function, so
     // `functions == theirs` pins completeness exactly.
     try std.testing.expect(ours.counts.types >= 14);
-    try std.testing.expect(ours.counts.functions >= 85);
+    try std.testing.expect(ours.counts.functions >= 87);
     try std.testing.expect(ours.counts.fields >= 25);
-    try std.testing.expect(ours.counts.enumerators >= 16);
+    try std.testing.expect(ours.counts.enumerators >= 20);
     try std.testing.expectEqual(ours.counts.functions, theirs.functions);
     // The two hazard shapes, pinned: 8 late-float signatures and one
     // all-float struct return (meshopt_analyzeCoverage), each with its
-    // forwarder in src/abi_shim.c. A re-vendor that adds one fails here.
+    // forwarder in src/abi_shim.c. An upgrade that adds one fails here.
     try std.testing.expectEqual(@as(usize, 8), ours.counts.late_float_fns);
     try std.testing.expectEqual(@as(usize, 1), ours.counts.float_aggregate_return_fns);
     try std.testing.expectEqual(ours.counts.late_float_fns + ours.counts.float_aggregate_return_fns, forwarders.functions);

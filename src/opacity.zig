@@ -1,7 +1,7 @@
 //! Idiomatic layer: opacity micromap generation.
 //!
 //! Slice-based wrappers over `src/c/opacity.zig`. ALL FOUR entry points are
-//! EXPERIMENTAL upstream.
+//!
 
 const std = @import("std");
 const check = @import("check.zig");
@@ -29,7 +29,7 @@ pub const AlphaTexture = struct {
     height: u32,
 };
 
-/// EXPERIMENTAL upstream: computes a subdivision level per triangle and
+/// Computes a subdivision level per triangle and
 /// deduplicates triangles referencing the same UVs; returns the OMM entry
 /// count. `levels`/`sources` need `indices.len / 3` elements worst case,
 /// `omm_indices` exactly that many. `max_level` is at most 12;
@@ -47,20 +47,20 @@ pub fn opacityMapMeasure(comptime V: type, levels: []u8, sources: []u32, omm_ind
     return shim.zmeshopt_shim_opacityMapMeasure(target_edge, levels.ptr, sources.ptr, omm_indices.ptr, indices.ptr, indices.len, contract.floatPtr(V, uvs), uvs.len, @sizeOf(V), texture_width, texture_height, max_level);
 }
 
-/// EXPERIMENTAL upstream: rasterizes opacity for one triangle entry by
+/// Rasterizes opacity for one triangle entry by
 /// sampling the alpha texture (bilinear, 0.5 cutoff). Size `result` with
 /// `opacityMapEntrySize`.
 pub fn opacityMapRasterize(result: []u8, level: u4, states: OpacityStates, uv0: *const [2]f32, uv1: *const [2]f32, uv2: *const [2]f32, texture: AlphaTexture, failure: *failure_.Failure) failure_.Error!void {
     try failure_.held(failure, .opacity_map_rasterize, check.room(result.len, opacityMapEntrySize(level, states)));
-    c.meshopt_opacityMapRasterize(result.ptr, level, @backingInt(states), @ptrCast(uv0), @ptrCast(uv1), @ptrCast(uv2), texture.data.ptr, texture.stride, texture.pitch, texture.width, texture.height); // safe: each *const [2]f32 read as its two floats
+    c.meshopt_opacityMapRasterize(result.ptr, level, @backingInt(states), uv0, uv1, uv2, texture.data.ptr, texture.stride, texture.pitch, texture.width, texture.height);
 }
 
-/// EXPERIMENTAL upstream: bytes one OMM entry occupies at `level`/`states`.
+/// Bytes one OMM entry occupies at `level`/`states`.
 pub fn opacityMapEntrySize(level: u4, states: OpacityStates) usize {
     return c.meshopt_opacityMapEntrySize(level, @backingInt(states));
 }
 
-/// EXPERIMENTAL upstream: compacts and deduplicates opacity data, merging
+/// Compacts and deduplicates opacity data, merging
 /// identical entries and substituting the special indices (-4..-1) where
 /// possible; returns the post-compaction entry count. `levels.len` is the
 /// entry count going in, `omm_indices.len` the triangle count; all three

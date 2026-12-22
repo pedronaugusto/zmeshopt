@@ -1,7 +1,7 @@
 //! meshoptimizer C declarations: vertex cache, overdraw and vertex fetch
 //! optimizers.
 //!
-//! Mirrors the optimizer region of `libs/meshoptimizer/src/meshoptimizer.h`
+//! Mirrors the optimizer region of `meshoptimizer.h`
 //! exactly; listed in `src/c.zig` for the ABI cross-check.
 
 /// Reorders indices to reduce GPU vertex shader invocations. Call per draw

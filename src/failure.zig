@@ -41,6 +41,7 @@ pub const Call = enum {
     filter_index_buffer,
     filter_index_buffer_multi,
     generate_adjacency_index_buffer,
+    generate_normals,
     generate_position_remap,
     generate_provoking_index_buffer,
     generate_shadow_index_buffer,
@@ -65,6 +66,8 @@ pub const Call = enum {
     partition_clusters_by_sharing,
     remap_index_buffer,
     remap_vertex_buffer,
+    remesh,
+    remesh_bound,
     simplify,
     simplify_prune,
     simplify_sloppy,
@@ -79,8 +82,8 @@ pub const Call = enum {
 };
 
 /// Why the call refused. The last three are upstream's decoder results
-/// (`indexcodec.cpp:386-394`, `vertexcodec.cpp:1828-1869`,
-/// `meshletcodec.cpp:366-373`); the rest are refused before upstream runs.
+/// (`indexcodec.cpp`, `vertexcodec.cpp`,
+/// `meshletcodec.cpp`); the rest are refused before upstream runs.
 pub const Reason = enum {
     not_triangles,
     buffer_too_small,
@@ -203,6 +206,7 @@ const sources = [_][]const u8{
     @embedFile("partition.zig"),      @embedFile("quantize.zig"),       @embedFile("remap.zig"),
     @embedFile("simplify.zig"),       @embedFile("spatial.zig"),        @embedFile("stripify.zig"),
     @embedFile("tangents.zig"),       @embedFile("vertex_codec.zig"),   @embedFile("zmeshopt.zig"),
+    @embedFile("normals.zig"),        @embedFile("remesh.zig"),
 };
 
 test "every frame a call pushes names that call" {

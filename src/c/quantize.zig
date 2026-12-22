@@ -1,6 +1,6 @@
 //! meshoptimizer C declarations: scalar quantization.
 //!
-//! Mirrors the quantization region of `libs/meshoptimizer/src/meshoptimizer.h`
+//! Mirrors the quantization region of `meshoptimizer.h`
 //! exactly; listed in `src/c.zig` for the ABI cross-check.
 //!
 //! Upstream also ships `meshopt_quantizeUnorm`/`meshopt_quantizeSnorm`, but
@@ -21,7 +21,7 @@ pub extern fn meshopt_quantizeFloat(v: f32, N: c_int) f32;
 /// Reverses fp16 quantization; Inf/NaN preserved, denormals flushed to zero.
 pub extern fn meshopt_dequantizeHalf(h: u16) f32;
 
-/// EXPERIMENTAL upstream: shared exponent for quantizing any position inside
+/// Shared exponent for quantizing any position inside
 /// `[minv, maxv]` (each a float3) onto a 24-bit integer grid:
 /// `iv = int(round(v / pow(2, exponent)))`. `min_exp` floors the returned
 /// exponent to limit precision; `max_bits` caps the quantized range.

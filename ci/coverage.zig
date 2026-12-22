@@ -5,6 +5,7 @@
 //! `reimplemented`, with the list read from the header. Whether src/c/ binds
 //! all of the header is src/testing/abi.zig's question, decided at compile time.
 const std = @import("std");
+const aegis = @import("aegis");
 const Io = std.Io;
 
 /// Externs the idiomatic layer leaves to `zmeshopt.c`, each with its reason.
@@ -30,7 +31,8 @@ const reimplemented = [_]Reimplementation{
 
 const Reimplementation = struct { name: []const u8, file: []const u8, decl: []const u8, @"test": []const u8 };
 
-const header = "libs/meshoptimizer/src/meshoptimizer.h";
+/// Upstream's header, embedded by build.zig.
+const header = @embedFile("meshoptimizer.h");
 /// Where the header's C++ template wrappers start: they only re-spell
 /// functions the C ABI already exports, so the inline scan stops there.
 const wrappers = "MESHOPTIMIZER_NO_WRAPPERS";
@@ -49,12 +51,12 @@ pub fn main(init: std.process.Init) !u8 {
     // src/c.zig and src/c/ are the declarations; src/testing/ is the oracle.
     try collect(a, io, "src", .called, &called);
     var inline_only: Names = .empty;
-    try inlineHelpers(a, try cwd.readFileAlloc(io, header, a, .limited(max_file_bytes)), &inline_only);
+    try inlineHelpers(a, header, &inline_only);
     var findings: std.ArrayList(u8) = .empty;
     try judge(a, declared, called, &excused, &findings);
     try ledger(a, inline_only, &reimplemented, &findings);
     for (reimplemented) |row| {
-        const text = cwd.readFileAlloc(io, row.file, a, .limited(max_file_bytes)) catch |err| switch (err) {
+        const text = aegis.own.readFile(io, cwd, row.file, a, .fromRaw(max_file_bytes)) catch |err| switch (err) {
             error.FileNotFound => {
                 try findings.print(a, "{s}: {s} does not exist\n", .{ row.name, row.file });
                 continue;
@@ -83,7 +85,7 @@ fn collect(a: std.mem.Allocator, io: Io, path: []const u8, kind: Kind, names: *N
     while (try it.next(io)) |entry| {
         if (entry.kind != .file or !std.mem.endsWith(u8, entry.name, ".zig")) continue;
         if (kind == .called and std.mem.eql(u8, entry.name, "c.zig")) continue;
-        const text = try dir.readFileAlloc(io, entry.name, a, .limited(max_file_bytes));
+        const text = try aegis.own.readFile(io, dir, entry.name, a, .fromRaw(max_file_bytes));
         switch (kind) {
             .declared => try externs(a, text, names),
             .called => try mentions(a, text, names),

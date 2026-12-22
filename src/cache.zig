@@ -38,7 +38,7 @@ pub fn optimizeVertexCacheFifo(destination: []u32, indices: []const u32, vertex_
 /// Reorders indices to reduce overdraw. `indices` must already be the OUTPUT
 /// of `optimizeVertexCache`. `threshold` is how much cache efficiency may
 /// degrade (1.05 = up to 5%). `V`'s first 12 bytes are the position float3.
-/// `destination` may alias `indices` (overdrawoptimizer.cpp:284).
+/// `destination` may alias `indices` (overdrawoptimizer.cpp).
 pub fn optimizeOverdraw(comptime V: type, destination: []u32, indices: []const u32, vertices: []const V, threshold: f32, failure: *failure_.Failure) failure_.Error!void {
     contract.checkVertex(V, 3);
     try failure_.held(failure, .optimize_overdraw, check.triangles(indices.len));
@@ -50,7 +50,7 @@ pub fn optimizeOverdraw(comptime V: type, destination: []u32, indices: []const u
 /// Reorders vertices (rewriting `indices` in place) to reduce GPU memory
 /// fetches; returns the unique vertex count. Single-stream only — for
 /// multiple streams use `optimizeVertexFetchRemap` plus the remap functions.
-/// `destination` may alias `vertices` (vfetchoptimizer.cpp:35).
+/// `destination` may alias `vertices` (vfetchoptimizer.cpp).
 pub fn optimizeVertexFetch(comptime V: type, destination: []V, indices: []u32, vertices: []const V, failure: *failure_.Failure) failure_.Error!usize {
     contract.checkVertexSize(V);
     try failure_.held(failure, .optimize_vertex_fetch, check.room(destination.len, vertices.len));

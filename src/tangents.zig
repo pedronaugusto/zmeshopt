@@ -1,6 +1,6 @@
 //! Idiomatic layer: tangent space generation.
 //!
-//! Slice-based wrapper over `src/c/tangents.zig`. EXPERIMENTAL upstream.
+//! Slice-based wrapper over `src/c/tangents.zig`.
 
 const std = @import("std");
 const check = @import("check.zig");
@@ -10,10 +10,10 @@ const contract = @import("contract.zig");
 
 pub const TangentOptions = c.TangentOptions;
 
-/// EXPERIMENTAL upstream: computes per-corner tangents — normalized xyz plus
+/// Computes per-corner tangents — normalized xyz plus
 /// orientation w (+/-1); bitangent = `cross(normal, tangent.xyz) * w`.
 /// `result` holds one float4 per index; `indices == null` treats the input
-/// as unindexed (same tangents, ~30% slower). `P`'s first 12 bytes are the
+/// as unindexed (same tangents, slower). `P`'s first 12 bytes are the
 /// position float3, `N`'s the unit normal float3, `U`'s first 8 the UV
 /// float2.
 pub fn generateTangents(comptime P: type, comptime N: type, comptime U: type, result: [][4]f32, indices: ?[]const u32, positions: []const P, normals: []const N, uvs: []const U, options: TangentOptions, failure: *failure_.Failure) failure_.Error!void {
@@ -24,12 +24,12 @@ pub fn generateTangents(comptime P: type, comptime N: type, comptime U: type, re
     try failure_.held(failure, .generate_tangents, check.same(uvs.len, positions.len));
     if (indices) |ix| try failure_.bounded(failure, .generate_tangents, ix, positions.len);
     const index_count = if (indices) |ix| ix.len else positions.len;
-    // tangentspace.cpp:383 asserts the count either way, so unindexed input
+    // tangentspace.cpp asserts the count either way, so unindexed input
     // has to be whole triangles too.
     try failure_.held(failure, .generate_tangents, check.triangles(index_count));
     try failure_.held(failure, .generate_tangents, check.room(result.len, index_count));
     c.meshopt_generateTangents(
-        @ptrCast(result.ptr), // safe: [4]f32 elements written as their flat floats
+        contract.floatsMut(result),
         if (indices) |ix| ix.ptr else null,
         index_count,
         contract.floatPtr(P, positions),

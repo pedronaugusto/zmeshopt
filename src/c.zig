@@ -1,7 +1,7 @@
 //! The C declaration modules, and the list the guards walk.
 //!
 //! The split follows the header's own regions: one module per functional
-//! group of `libs/meshoptimizer/src/meshoptimizer.h`, in header order. That
+//! group of `meshoptimizer.h`, in header order. That
 //! rule is mechanical, so a new declaration has exactly one home and nobody
 //! has to argue about it.
 //!
@@ -36,6 +36,8 @@ pub const partition = @import("c/partition.zig");
 pub const spatial = @import("c/spatial.zig");
 pub const opacity = @import("c/opacity.zig");
 pub const tangents = @import("c/tangents.zig");
+pub const normals = @import("c/normals.zig");
+pub const remesh = @import("c/remesh.zig");
 pub const quantize = @import("c/quantize.zig");
 pub const allocator = @import("c/allocator.zig");
 
@@ -56,6 +58,8 @@ pub const modules = .{
     spatial,
     opacity,
     tangents,
+    normals,
+    remesh,
     quantize,
     allocator,
 };

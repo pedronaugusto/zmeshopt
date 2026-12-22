@@ -1,7 +1,7 @@
 //! meshoptimizer C declarations: vertex decode filters.
 //!
 //! These post-process the output of `meshopt_decodeVertexBuffer` in place.
-//! Mirrors the decode filter region of `libs/meshoptimizer/src/meshoptimizer.h`
+//! Mirrors the decode filter region of `meshoptimizer.h`
 //! exactly; listed in `src/c.zig` for the ABI cross-check.
 
 /// Decodes octahedral unit vectors (K-bit signed X/Y, Z stores 1.0) in place.

@@ -70,7 +70,7 @@ const encoded_indices = try zmeshopt.encodeIndexBuffer(encoded_indices_buffer, i
 
 ## Install
 
-Requires Zig 0.17.0:
+Requires Zig 0.17.1:
 
 ```sh
 zig fetch --save git+https://github.com/pedronaugusto/zmeshopt#main
@@ -91,8 +91,8 @@ the artifact installs:
 exe.root_module.linkLibrary(zmeshopt_dep.artifact("zmeshopt"));  // then #include <meshoptimizer.h>
 ```
 
-zmeshopt depends on aegis, which its manifest pins; the Zig toolchain
-compiles the vendored C++.
+zmeshopt depends on aegis and on upstream itself, both pinned by hash in its
+manifest; the Zig toolchain compiles the C++.
 
 ## Features
 
@@ -119,11 +119,8 @@ compiles the vendored C++.
   set.
 - The C++-only helpers `quantizeUnorm` and `quantizeSnorm` reimplemented in
   Zig.
-- meshoptimizer v1.2 vendored in `libs/meshoptimizer`, unmodified; a check
-  proves it byte for byte against upstream at the pinned commit.
-- Build options: `-Dshared=true` for a shared library, `-Dsimd=false` for
-  upstream's scalar kernels, `-Dsanitize_c=true` for the C++ under Zig's
-  undefined-behaviour sanitizer.
+- meshoptimizer v1.3, unmodified: a dependency pinned by commit and hash,
+  built as a static library.
 
 | | |
 |---|---|
@@ -133,7 +130,8 @@ compiles the vendored C++.
 | Compression | index, index sequence, vertex and meshlet codecs, attribute filters both ways |
 | Clusters | meshlet builders, cluster and sphere bounds, partitioning, spatial sorting and clustering |
 | Analyzers | vertex cache, vertex fetch, overdraw, coverage |
-| Other | triangle strips, opacity micromaps, tangents, quantization |
+| Generation | normals, tangents, voxel remeshing |
+| Other | triangle strips, opacity micromaps, quantization |
 | The raw C surface | `zmeshopt.c` |
 
 Nine functions whose caller shapes Zig 0.16.0 miscompiled on linux and macos
@@ -143,7 +141,7 @@ forwarders. The forwarders' verdicts were measured on Zig 0.16.0; whether
 0.17.0 still needs them on linux and macos is not established. zmeshopt
 handles no file format. [docs/design.md](docs/design.md) has the forwarders
 and the tests that hold them, the refusals, what upstream does that the
-binding cannot change, and how the vendored copy is checked and updated.
+binding cannot change, and how to move to a new upstream release.
 
 ## Testing
 
@@ -157,7 +155,7 @@ Zig's undefined-behaviour sanitizer, without it, and with the scalar kernels.
 The suite holds the ABI check with a test for each kind of drift it must
 name, the forwarder canaries, behavioural tests per area that pin values,
 the decoders' fuzz properties, the C smoke test against the installed
-header, the shared library, the examples, and the bench, each row once.
+header, the examples, and the bench, each row once.
 `bay dev bench` times simplification, meshlets, coverage, vertex cache order
 and both decoders against the same upstream work called directly from C.
 
@@ -165,15 +163,15 @@ and both decoders against the same upstream work called directly from C.
 | | |
 |---:|---|
 | **0.3.0** | version (one home: `build.zig.zon`) |
-| **85** | C entry points (`MESHOPTIMIZER_API` and `MESHOPTIMIZER_EXPERIMENTAL` in the vendored header), each with its Zig extern |
-| **8** | of them marked experimental by upstream, bound and labelled |
+| **87** | C entry points (`MESHOPTIMIZER_API` and `MESHOPTIMIZER_EXPERIMENTAL` in the header), each with its Zig extern |
+| **2** | of them marked experimental by upstream, bound and labelled |
 | **9** | forwarders in `src/abi_shim.c` for the two caller shapes Zig 0.16.0 miscompiled |
 | **17** | deliberate drifts the ABI guard must name (`src/testing/abi.zig`) |
 | **8** | assertions in the standalone C smoke test |
-| **20** | vendored meshoptimizer translation units `build.zig` compiles |
+| **21** | meshoptimizer translation units `build.zig` compiles |
 <!-- END GENERATED -->
 
 ## Licence
 
-MIT, see [LICENSE](LICENSE). Vendored meshoptimizer is MIT, copyright Arseny
+MIT, see [LICENSE](LICENSE). meshoptimizer is MIT, copyright Arseny
 Kapoulkine.

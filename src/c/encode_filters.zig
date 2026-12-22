@@ -1,7 +1,7 @@
 //! meshoptimizer C declarations: vertex encode filters.
 //!
 //! These produce data the decode filters can decode. Mirrors the encode
-//! filter region of `libs/meshoptimizer/src/meshoptimizer.h` exactly; listed
+//! filter region of `meshoptimizer.h` exactly; listed
 //! in `src/c.zig` for the ABI cross-check.
 
 /// Exponent-sharing mode for `meshopt_encodeFilterExp`.

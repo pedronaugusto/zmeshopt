@@ -1,10 +1,10 @@
 //! meshoptimizer C declarations: the allocation hook.
 //!
-//! Mirrors the allocator region of `libs/meshoptimizer/src/meshoptimizer.h`
+//! Mirrors the allocator region of `meshoptimizer.h`
 //! exactly; listed in `src/c.zig` for the ABI cross-check.
 //!
 //! `MESHOPTIMIZER_ALLOC_CALLCONV` is `__cdecl` under MSVC and empty
-//! elsewhere (`meshoptimizer.h:23-27`) — on x86-64 both spell the one
+//! elsewhere (`meshoptimizer.h`) — on x86-64 both spell the one
 //! C calling convention, which is what `callconv(.c)` produces.
 
 pub const AllocateFn = *const fn (size: usize) callconv(.c) ?*anyopaque;

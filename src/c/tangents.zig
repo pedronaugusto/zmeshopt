@@ -1,6 +1,6 @@
 //! meshoptimizer C declarations: tangent space generation.
 //!
-//! Mirrors the tangent region of `libs/meshoptimizer/src/meshoptimizer.h`
+//! Mirrors the tangent region of `meshoptimizer.h`
 //! exactly; listed in `src/c.zig` for the ABI cross-check.
 //!
 //! Upstream declares the option bits as an anonymous enum taken as
@@ -16,16 +16,16 @@ pub const TangentOptions = packed struct(u32) {
     /// MikkTSpace-compatible weighting and fallbacks, at reduced quality; not
     /// recommended unless normal maps are baked (`meshopt_TangentCompatible`).
     compatible: bool = false,
-    /// EXPERIMENTAL upstream: zero tangents (instead of an arbitrary
+    /// Zero tangents (instead of an arbitrary
     /// fallback) for vertices only connected to degenerate triangles
     /// (`meshopt_TangentZeroFallback`).
     zero_fallback: bool = false,
     _padding: u30 = 0,
 };
 
-/// EXPERIMENTAL upstream: computes per-corner tangents — normalized xyz plus
+/// Computes per-corner tangents — normalized xyz plus
 /// orientation w (+/-1); bitangent = `cross(normal, tangent.xyz) * w`.
 /// `result` must hold `index_count * 4` floats; `indices` may be null for
-/// unindexed input (same tangents, ~30% slower). Normals must be unit
+/// unindexed input (same tangents, slower). Normals must be unit
 /// float3; UVs float2.
 pub extern fn meshopt_generateTangents(result: [*]f32, indices: ?[*]const u32, index_count: usize, vertex_positions: [*]const f32, vertex_count: usize, vertex_positions_stride: usize, vertex_normals: [*]const f32, vertex_normals_stride: usize, vertex_uvs: [*]const f32, vertex_uvs_stride: usize, options: TangentOptions) void;

@@ -1,6 +1,6 @@
 //! meshoptimizer C declarations: spatial sorting and clustering.
 //!
-//! Mirrors the spatial sort region of `libs/meshoptimizer/src/meshoptimizer.h`
+//! Mirrors the spatial sort region of `meshoptimizer.h`
 //! exactly; listed in `src/c.zig` for the ABI cross-check.
 
 /// Generates a remap table (old vertex -> new vertex) ordering points for

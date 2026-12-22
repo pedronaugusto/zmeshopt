@@ -2,7 +2,7 @@
 //!
 //! Slice-based wrappers over `src/c/partition.zig`. Two entry points for the
 //! one C function, because its `vertex_positions` is optional but its
-//! `vertex_count` is not: `partition.cpp:39` asserts every cluster index
+//! `vertex_count` is not: `partition.cpp` asserts every cluster index
 //! against the count even when no positions are given.
 
 const std = @import("std");

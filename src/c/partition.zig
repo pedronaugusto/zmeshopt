@@ -1,6 +1,6 @@
 //! meshoptimizer C declarations: cluster partitioning.
 //!
-//! Mirrors the partition region of `libs/meshoptimizer/src/meshoptimizer.h`
+//! Mirrors the partition region of `meshoptimizer.h`
 //! exactly; listed in `src/c.zig` for the ABI cross-check.
 
 /// Partitions clusters into groups of similar size, preferring clusters

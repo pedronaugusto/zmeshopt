@@ -1,6 +1,6 @@
 //! meshoptimizer C declarations: meshlet codec.
 //!
-//! Mirrors the meshlet codec region of `libs/meshoptimizer/src/meshoptimizer.h`
+//! Mirrors the meshlet codec region of `meshoptimizer.h`
 //! exactly; listed in `src/c.zig` for the ABI cross-check.
 
 /// Encodes ONE meshlet's vertex references and triangles; returns the encoded

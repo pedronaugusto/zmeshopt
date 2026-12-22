@@ -1,39 +1,38 @@
 .{
     .name = .zmeshopt,
     .version = "0.3.0",
-    .minimum_zig_version = "0.17.0",
+    .minimum_zig_version = "0.17.1",
     .fingerprint = 0x91d6e4c0d8914ca8,
     .paths = .{
         "build.zig",
         "build.zig.zon",
         "src",
-        "libs",
         "LICENSE",
         "README.md",
         "CHANGELOG.md",
     },
     .dev_dependencies = .{
         .preflight = .{
-            .url = "git+https://github.com/pedronaugusto/preflight?ref=v0.17.3#d19e59dce0bac4476cc3dd82db79779c594ff011",
-            .hash = "preflight-0.17.3-LX1ZwqNZEgC3xxExj6ro61S2K2iABb9vjxGQISxRa77v",
+            .url = "git+https://github.com/pedronaugusto/preflight?ref=v0.23.2#07dfcc51ee2379ba889c9ffd90486552b648ebcf",
+            .hash = "preflight-0.23.2-LX1ZwpvJOACIjUF5VkbHYCdvspzR8l52UEW-e8KvxMUb",
         },
         .shakedown = .{
-            .url = "git+https://github.com/pedronaugusto/shakedown?ref=v0.4.18#69b2ef1175c5e58c0d28d62616635f25691dc3cf",
-            .hash = "shakedown-0.4.18-BR8U494oFwC7JpkItoAJO4VXbxc_1CikI-lHrB2PzpUq",
-        },
-        .meshoptimizer = .{
-            .url = "git+https://github.com/zeux/meshoptimizer?ref=v1.2#9d9890c73011d75920af614485296d1e03e95448",
-            .hash = "N-V-__8AADxPIwDjyTR8ZLnwSEmQ4ANlBy86gVRpzOWqiUc0",
+            .url = "git+https://github.com/pedronaugusto/shakedown?ref=v0.8.1#cb845fd9aac60d062dda8678d95c7cb4a6992484",
+            .hash = "shakedown-0.8.1-BR8U41mwHQC6oV4qjnBXnYkB3JY0hXaB0hKNI6G2yL6C",
         },
         .zcgltf = .{
-            .url = "git+https://github.com/pedronaugusto/zcgltf?ref=v0.2.0#4afc14ae856d154b6ec7ae8fcfa62314ad741e39",
-            .hash = "zcgltf-0.2.0-SAWrEzuCBgBXbJrnWvGD-NbHQwUcIaD4U4p3YHBDOJGi",
+            .url = "git+https://github.com/pedronaugusto/zcgltf#0c79e031072283457423495d08daeb90128afe3f",
+            .hash = "zcgltf-0.2.0-SAWrExMYAwBIEqkhRtcN-qDMQQ3fp_WvhjEX7ilw1IJt",
         },
     },
     .dependencies = .{
+        .meshoptimizer = .{
+            .url = "git+https://github.com/zeux/meshoptimizer#9e1f07b159d3cb777f1c67ed31fc11fd117986f4",
+            .hash = "N-V-__8AAMexJQB791CEydy9LrMMkHO21qTqFvwU2Lx4R5Oj",
+        },
         .aegis = .{
-            .url = "git+https://github.com/pedronaugusto/aegis?ref=v0.1.18#c6fd0e2501b553af60256669df0ee15176ed21ce",
-            .hash = "aegis-0.1.18-rsxounuqCAA3bG0JhLkfilLi4zBvhm9QTeUkT1U4UBr5",
+            .url = "git+https://github.com/pedronaugusto/aegis?ref=v0.5.1#1114a8af2ebaa48bee6aa21ba89f077ed6ea65a0",
+            .hash = "aegis-0.5.1-rsxourZqDgA5PtZgqxWGXDk3Pi5lhNR_x5RuATjKxETM",
         },
     },
 }

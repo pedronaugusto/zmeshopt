@@ -28,7 +28,7 @@ pub fn generateVertexRemap(comptime V: type, destination: []u32, indices: ?[]con
 
 /// Whether the multi-stream entry points can hash these streams: upstream
 /// bounds the stream count at both ends, and every stream's key size the same
-/// way it bounds one opaque vertex size (indexgenerator.cpp:408-413).
+/// way it bounds one opaque vertex size (indexgenerator.cpp).
 fn streamsSupported(streams: []const Stream) bool {
     if (streams.len < 1 or streams.len > 16) return false;
     for (streams) |s| {
@@ -73,7 +73,7 @@ pub fn remapIndexBuffer(destination: []u32, indices: ?[]const u32, remap: []cons
     c.meshopt_remapIndexBuffer(destination.ptr, if (indices) |ix| ix.ptr else null, destination.len, remap.ptr);
 }
 
-/// EXPERIMENTAL upstream: filters out degenerate and duplicate triangles
+/// Filters out degenerate and duplicate triangles
 /// (opposite windings preserved); returns the remaining index count. The
 /// first `key_bytes` of each vertex are the equality key.
 pub fn filterIndexBuffer(comptime V: type, destination: []u32, indices: []const u32, vertices: []const V, key_bytes: usize, failure: *failure_.Failure) failure_.Error!usize {

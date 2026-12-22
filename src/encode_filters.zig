@@ -6,7 +6,7 @@
 //! stride the C API takes as a runtime argument.
 
 const std = @import("std");
-const assert = std.debug.assert;
+const contract = @import("contract.zig");
 const check = @import("check.zig");
 const failure_ = @import("failure.zig");
 const c = @import("c.zig").encode_filters;
@@ -17,21 +17,21 @@ pub const EncodeExpMode = c.EncodeExpMode;
 /// 4-byte elements hold up to 8 bits per component, 8-byte up to 16; input is
 /// one float4 per element (Z will store 1.0, W is preserved as a snorm).
 pub fn encodeFilterOct(comptime E: type, destination: []E, bits: u5, data: []const [4]f32, failure: *failure_.Failure) failure_.Error!void {
-    comptime assert(@sizeOf(E) == 4 or @sizeOf(E) == 8);
+    contract.checkElement(E, &.{ 4, 8 });
     try failure_.held(failure, .encode_filter_oct, check.room(bits, 2));
     try failure_.held(failure, .encode_filter_oct, check.range(bits <= if (@sizeOf(E) == 4) 8 else 16));
     try failure_.held(failure, .encode_filter_oct, check.same(data.len, destination.len));
-    c.meshopt_encodeFilterOct(destination.ptr, destination.len, @sizeOf(E), bits, @ptrCast(data.ptr)); // safe: [4]f32 elements read as their flat floats
+    c.meshopt_encodeFilterOct(destination.ptr, destination.len, @sizeOf(E), bits, contract.floats(data));
 }
 
 /// Encodes unit quaternions with K-bit components (4 <= `bits` <= 16) into
 /// 8-byte elements; input is one float4 per element.
 pub fn encodeFilterQuat(comptime E: type, destination: []E, bits: u5, data: []const [4]f32, failure: *failure_.Failure) failure_.Error!void {
-    comptime assert(@sizeOf(E) == 8);
+    contract.checkElement(E, &.{8});
     try failure_.held(failure, .encode_filter_quat, check.room(bits, 4));
     try failure_.held(failure, .encode_filter_quat, check.range(bits <= 16));
     try failure_.held(failure, .encode_filter_quat, check.same(data.len, destination.len));
-    c.meshopt_encodeFilterQuat(destination.ptr, destination.len, @sizeOf(E), bits, @ptrCast(data.ptr)); // safe: [4]f32 elements read as their flat floats
+    c.meshopt_encodeFilterQuat(destination.ptr, destination.len, @sizeOf(E), bits, contract.floats(data));
 }
 
 /// Encodes finite floats with an 8-bit exponent and K-bit mantissa
@@ -39,8 +39,7 @@ pub fn encodeFilterQuat(comptime E: type, destination: []E, bits: u5, data: []co
 /// holds `@sizeOf(E) / 4` components, and `data` supplies that many floats
 /// per element.
 pub fn encodeFilterExp(comptime E: type, destination: []E, bits: u5, data: []const f32, mode: EncodeExpMode, failure: *failure_.Failure) failure_.Error!void {
-    comptime assert(@sizeOf(E) % 4 == 0);
-    comptime assert(@sizeOf(E) <= 256);
+    comptime if (@sizeOf(E) % 4 != 0 or @sizeOf(E) > 256) @compileError("zmeshopt: " ++ @typeName(E) ++ " is not whole 4-byte components in at most 256 bytes");
     try failure_.held(failure, .encode_filter_exp, check.room(bits, 1));
     try failure_.held(failure, .encode_filter_exp, check.range(bits <= 24));
     try failure_.held(failure, .encode_filter_exp, check.same(data.len, destination.len * (@sizeOf(E) / 4)));
@@ -51,11 +50,11 @@ pub fn encodeFilterExp(comptime E: type, destination: []E, bits: u5, data: []con
 /// uses one bit fewer). 4-byte elements hold up to 8 bits per component,
 /// 8-byte up to 16; input is one float4 per element.
 pub fn encodeFilterColor(comptime E: type, destination: []E, bits: u5, data: []const [4]f32, failure: *failure_.Failure) failure_.Error!void {
-    comptime assert(@sizeOf(E) == 4 or @sizeOf(E) == 8);
+    contract.checkElement(E, &.{ 4, 8 });
     try failure_.held(failure, .encode_filter_color, check.room(bits, 2));
     try failure_.held(failure, .encode_filter_color, check.range(bits <= if (@sizeOf(E) == 4) 8 else 16));
     try failure_.held(failure, .encode_filter_color, check.same(data.len, destination.len));
-    c.meshopt_encodeFilterColor(destination.ptr, destination.len, @sizeOf(E), bits, @ptrCast(data.ptr)); // safe: [4]f32 elements read as their flat floats
+    c.meshopt_encodeFilterColor(destination.ptr, destination.len, @sizeOf(E), bits, contract.floats(data));
 }
 
 const decode = @import("decode_filters.zig");

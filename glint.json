@@ -1,0 +1,8 @@
+{
+  "seams": [
+    { "module": "src/c/", "rules": ["P007"], "reason": "the C boundary: every extern meshoptimizer.h declares, each held to the header at compile time by src/testing/abi.zig" },
+    { "file": "src/shim.zig", "rules": ["P007"], "reason": "the externs of src/abi_shim.c, held to src/abi_shim.h by the same check" },
+    { "file": "src/contract.zig", "rules": ["P007"], "reason": "the one place a typed stream becomes the flat pointer upstream reads, its layout checked at compile time" },
+    { "file": "src/memory.zig", "rules": ["P007"], "reason": "meshoptimizer's allocator hooks over a std.mem.Allocator: a block's header is the one zigAllocate wrote" }
+  ]
+}

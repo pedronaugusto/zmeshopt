@@ -1,7 +1,7 @@
 //! meshoptimizer C declarations: meshlet building, meshlet optimization and
 //! cluster bounds.
 //!
-//! Mirrors the clusterizer region of `libs/meshoptimizer/src/meshoptimizer.h`
+//! Mirrors the clusterizer region of `meshoptimizer.h`
 //! exactly; listed in `src/c.zig` for the ABI cross-check.
 
 /// A small mesh cluster: an 8-bit micro index buffer (`triangles`) into a

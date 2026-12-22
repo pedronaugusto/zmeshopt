@@ -1,6 +1,6 @@
 //! meshoptimizer C declarations: index buffer and index sequence codec.
 //!
-//! Mirrors the index codec region of `libs/meshoptimizer/src/meshoptimizer.h`
+//! Mirrors the index codec region of `meshoptimizer.h`
 //! exactly; listed in `src/c.zig` for the ABI cross-check.
 
 /// Encodes a triangle-list index buffer (<1.5 bytes/triangle typical);

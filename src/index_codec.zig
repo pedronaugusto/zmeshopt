@@ -35,7 +35,7 @@ pub fn encodeIndexBufferBound(index_count: usize, vertex_count: usize, failure: 
 }
 
 /// Sets the format version of every later index encode in the process:
-/// upstream holds it in one global (`indexcodec.cpp:16`), so this must not
+/// upstream holds it in one global (`indexcodec.cpp`), so this must not
 /// run while another thread encodes indices.
 pub fn encodeIndexVersion(version: IndexCodecVersion) void {
     c.meshopt_encodeIndexVersion(@backingInt(version));
@@ -100,7 +100,7 @@ test encodeIndexBuffer {
     try std.testing.expect(encoded.len <= try encodeIndexBufferBound(indices.len, 4, &failure));
 
     // The codec preserves each triangle up to corner rotation
-    // (indexcodec.cpp:245), so compare rotation-normalized.
+    // (indexcodec.cpp), so compare rotation-normalized.
     var decoded32: [6]u32 = undefined;
     try decodeIndexBuffer(u32, &decoded32, .init(encoded), &failure);
     try expectSameTriangles(&indices, &decoded32);

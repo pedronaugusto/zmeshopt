@@ -3,7 +3,7 @@
 //! Wrappers over `src/c/quantize.zig`, plus Zig reimplementations of the two
 //! helpers upstream ships only as inline C++ (`meshopt_quantizeUnorm`,
 //! `meshopt_quantizeSnorm` — no symbol exists for a binding to call). The
-//! reimplementations mirror `libs/meshoptimizer/src/meshoptimizer.h:1123-1143`
+//! reimplementations mirror `meshoptimizer.h`
 //! operation for operation; the tests pin the values that math produces.
 
 const std = @import("std");
@@ -33,7 +33,7 @@ pub fn dequantizeHalf(h: u16) f32 {
 /// Quantizes a float in [0..1] into an N-bit unorm (`bits` in 1..23);
 /// out-of-range input is clamped. Assumes reconstruction `q / (2^N - 1)`.
 /// Zig reimplementation of upstream's inline C++
-/// (`meshoptimizer.h:1123-1131`); the maximum reconstruction error is
+/// (`meshoptimizer.h`); the maximum reconstruction error is
 /// `1 / 2^(N+1)`. `bits` is comptime, so a count outside the range is a
 /// compile error.
 pub fn quantizeUnorm(v: f32, comptime bits: u5) i32 {
@@ -48,7 +48,7 @@ pub fn quantizeUnorm(v: f32, comptime bits: u5) i32 {
 /// Quantizes a float in [-1..1] into an N-bit snorm, `bits` in 2..23 at
 /// compile time; out-of-range input is clamped. Assumes reconstruction
 /// `q / (2^(N-1) - 1)`, fixed-function normalized conversion except early
-/// OpenGL. Upstream's inline C++ (`meshoptimizer.h:1133-1143`) reimplemented;
+/// OpenGL. Upstream's inline C++ (`meshoptimizer.h`) reimplemented;
 /// the maximum reconstruction error is `1 / 2^N`.
 pub fn quantizeSnorm(v: f32, comptime bits: u5) i32 {
     comptime if (bits < 2 or bits > 23) @compileError("zmeshopt: quantizeSnorm quantizes to 2 to 23 bits");
@@ -60,7 +60,7 @@ pub fn quantizeSnorm(v: f32, comptime bits: u5) i32 {
     return @intFromFloat(x * scale + round);
 }
 
-/// EXPERIMENTAL upstream: shared exponent for quantizing any position inside
+/// Shared exponent for quantizing any position inside
 /// `[minv, maxv]` onto a 24-bit integer grid: `iv = round(v / 2^exponent)`.
 /// `min_exp` floors the returned exponent to cap precision; `max_bits` caps
 /// the quantized range.

@@ -23,6 +23,8 @@ pub const layers: []const gantry.rules.Layer = &.{
         "src/spatial.zig",
         "src/stripify.zig",
         "src/tangents.zig",
+        "src/normals.zig",
+        "src/remesh.zig",
         "src/vertex_codec.zig",
     } },
     .{ .name = "bindings", .patterns = &.{"src/zmeshopt.zig"} },

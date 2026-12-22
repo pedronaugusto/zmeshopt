@@ -55,7 +55,7 @@ pub const Colors = struct {
 fn lockPtr(vertex_lock: ?[]const VertexFlags, vertex_count: usize) check.Error!?[*]const u8 {
     const lock = vertex_lock orelse return null;
     try check.same(lock.len, vertex_count);
-    return @ptrCast(lock.ptr); // safe: VertexFlags is packed struct(u8), one byte per vertex
+    return contract.bytes(lock);
 }
 
 /// Reduces triangle count while preserving appearance; `destination` needs

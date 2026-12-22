@@ -28,7 +28,7 @@ pub fn triangleSlice(meshlet: Meshlet, meshlet_triangles: []u8) []u8 {
 }
 
 /// Upstream's per-meshlet implementation limits, both halves of each
-/// (clusterizer.cpp:1043-1044): under 3 vertices no triangle fits, and a
+/// (clusterizer.cpp): under 3 vertices no triangle fits, and a
 /// meshlet of 0 triangles is not a meshlet. A predicate rather than a run of
 /// asserts because the limits are the contract every builder is gated on.
 fn withinMeshletLimits(max_vertices: usize, min_triangles: usize, max_triangles: usize) bool {
@@ -38,13 +38,13 @@ fn withinMeshletLimits(max_vertices: usize, min_triangles: usize, max_triangles:
 
 /// The precondition gate the four builders share. `min_triangles` equals
 /// `max_triangles` for the fixed-size pair, which is how upstream reduces
-/// them to the flexible ones (clusterizer.cpp:1228), and it is the count
-/// `buildMeshletsBound` has to be asked with (meshoptimizer.h:736, :750).
+/// them to the flexible ones (clusterizer.cpp), and it is the count
+/// `buildMeshletsBound` has to be asked with (meshoptimizer.h).
 fn checkBuildBuffers(meshlets: []const Meshlet, meshlet_vertices: []u32, meshlet_triangles: []u8, index_count: usize, max_vertices: usize, min_triangles: usize, max_triangles: usize) check.Error!void {
     try check.triangles(index_count);
     try check.range(withinMeshletLimits(max_vertices, min_triangles, max_triangles));
     // The one destination whose size is a computed bound rather than a length
-    // upstream can derive from the input (meshoptimizer.h:720).
+    // upstream can derive from the input (meshoptimizer.h).
     try check.room(meshlets.len, try meshletsBound(index_count, max_vertices, min_triangles));
     try check.room(meshlet_vertices.len, index_count);
     try check.room(meshlet_triangles.len, index_count);
@@ -78,7 +78,7 @@ pub fn buildMeshletsBound(index_count: usize, max_vertices: usize, max_triangles
 }
 
 /// `buildMeshletsBound`, checked here rather than left to
-/// clusterizer.cpp:1021-1023 because a caller sizes an array from the result:
+/// clusterizer.cpp because a caller sizes an array from the result:
 /// `max_vertices` under 3 makes upstream's `max_vertices - 2` divisor 0 or a
 /// near-SIZE_MAX wrap.
 fn meshletsBound(index_count: usize, max_vertices: usize, max_triangles: usize) check.Error!usize {
@@ -221,7 +221,7 @@ test buildMeshlets {
 test withinMeshletLimits {
     // The legal floor is 3 vertices and 1 triangle. 2 vertices makes
     // upstream's `max_vertices - 2` divisor 0 and fewer wraps it
-    // (clusterizer.cpp:1029), and 0 triangles per meshlet divides by 0 too.
+    // (clusterizer.cpp), and 0 triangles per meshlet divides by 0 too.
     try std.testing.expect(withinMeshletLimits(3, 1, 1));
     try std.testing.expect(withinMeshletLimits(256, 1, 512));
     for ([_]usize{ 0, 1, 2, 257 }) |bad| {

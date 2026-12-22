@@ -1,6 +1,6 @@
 //! meshoptimizer C declarations: vertex buffer codec.
 //!
-//! Mirrors the vertex codec region of `libs/meshoptimizer/src/meshoptimizer.h`
+//! Mirrors the vertex codec region of `meshoptimizer.h`
 //! exactly; listed in `src/c.zig` for the ABI cross-check.
 
 /// Encodes a vertex buffer; returns the encoded size, or 0 if `buffer` is too

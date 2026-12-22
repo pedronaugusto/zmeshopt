@@ -51,7 +51,7 @@ int main(void) {
     int rc = meshopt_decodeIndexBuffer(decoded, 6, sizeof(unsigned int), buffer, encoded);
     assert(rc == 0);
     /* The codec preserves each triangle up to corner rotation
-     * (indexcodec.cpp:245), so compare rotation-normalized. */
+     * (indexcodec.cpp), so compare rotation-normalized. */
     for (int t = 0; t < 2; ++t) {
         const unsigned int* want = optimized + t * 3;
         const unsigned int* got = decoded + t * 3;

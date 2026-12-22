@@ -1,9 +1,9 @@
-//! zmeshopt — complete Zig bindings for meshoptimizer v1.2.
+//! zmeshopt — complete Zig bindings for meshoptimizer v1.3.
 //!
 //! Three layers, thinnest first:
 //!
 //!   * `c` — the raw externs, one module per header region, mirroring the
-//!     vendored `meshoptimizer.h` exactly; `src/testing/abi.zig`'s reverse
+//!     pinned `meshoptimizer.h` exactly; `src/testing/abi.zig`'s reverse
 //!     sweep fails the build if a header function is ever missing.
 //!   * The idiomatic layer — slice-based wrappers in the per-area files
 //!     (`src/remap.zig`, `src/simplify.zig`, …), re-exported flat below
@@ -14,11 +14,6 @@
 //!     caller never has to spell `c.simplify.…`.
 
 const std = @import("std");
-
-/// How the C++ half was built (`shared`, `sanitize_c`, `simd`) plus the
-/// package version — the build options module, re-exported so a consumer
-/// can branch on it without plumbing a second module import.
-pub const options = @import("zmeshopt_options");
 
 pub const c = @import("c.zig");
 
@@ -48,6 +43,8 @@ const partition_area = @import("partition.zig");
 const spatial_area = @import("spatial.zig");
 const opacity_area = @import("opacity.zig");
 const tangents_area = @import("tangents.zig");
+const normals_area = @import("normals.zig");
+const remesh_area = @import("remesh.zig");
 const quantize_area = @import("quantize.zig");
 const memory_area = @import("memory.zig");
 
@@ -58,6 +55,7 @@ pub const EncodeExpMode = c.encode_filters.EncodeExpMode;
 pub const SimplifyOptions = c.simplify.SimplifyOptions;
 pub const SimplifyVertexFlags = c.simplify.SimplifyVertexFlags;
 pub const TangentOptions = c.tangents.TangentOptions;
+pub const RemeshOptions = c.remesh.RemeshOptions;
 pub const Meshlet = c.clusterize.Meshlet;
 pub const Bounds = c.clusterize.Bounds;
 pub const VertexCacheStatistics = c.analyze.VertexCacheStatistics;
@@ -73,6 +71,9 @@ pub const SimplifyAttributes = simplify_area.Attributes;
 pub const SimplifyMutableAttributes = simplify_area.MutableAttributes;
 pub const SimplifyColors = simplify_area.Colors;
 pub const OpacityStates = opacity_area.OpacityStates;
+pub const NormalOptions = normals_area.NormalOptions;
+pub const RemeshResolution = remesh_area.Resolution;
+pub const RemeshTriangle = remesh_area.Triangle;
 pub const AlphaTexture = opacity_area.AlphaTexture;
 
 // Indexing and remapping.
@@ -175,14 +176,19 @@ pub const spatialSortRemap = spatial_area.spatialSortRemap;
 pub const spatialSortTriangles = spatial_area.spatialSortTriangles;
 pub const spatialClusterPoints = spatial_area.spatialClusterPoints;
 
-// Opacity micromaps (all experimental upstream).
+// Opacity micromaps.
 pub const opacityMapMeasure = opacity_area.opacityMapMeasure;
 pub const opacityMapRasterize = opacity_area.opacityMapRasterize;
 pub const opacityMapEntrySize = opacity_area.opacityMapEntrySize;
 pub const opacityMapCompact = opacity_area.opacityMapCompact;
 
-// Tangents.
+// Tangents, normals (experimental upstream).
 pub const generateTangents = tangents_area.generateTangents;
+pub const generateNormals = normals_area.generateNormals;
+
+// Voxel remeshing (experimental upstream).
+pub const remesh = remesh_area.remesh;
+pub const remeshBound = remesh_area.remeshBound;
 
 // Scalar quantization (`quantizeUnorm`/`quantizeSnorm` are Zig
 // reimplementations of upstream's C++-only inline helpers).
@@ -199,7 +205,7 @@ pub const setAllocator = memory_area.setAllocator;
 /// The package version, from `build.zig.zon` — the version's one home —
 /// carried through the `zmeshopt_options` module by `build.zig`.
 pub fn version() []const u8 {
-    return options.version;
+    return @import("zmeshopt_options").version;
 }
 
 test version {
@@ -236,6 +242,8 @@ test {
     _ = spatial_area;
     _ = opacity_area;
     _ = tangents_area;
+    _ = normals_area;
+    _ = remesh_area;
     _ = quantize_area;
     _ = memory_area;
 }

@@ -1,6 +1,6 @@
 //! meshoptimizer C declarations: triangle strip conversion.
 //!
-//! Mirrors the stripifier region of `libs/meshoptimizer/src/meshoptimizer.h`
+//! Mirrors the stripifier region of `meshoptimizer.h`
 //! exactly; listed in `src/c.zig` for the ABI cross-check.
 
 /// Converts a (vertex-cache-optimized) triangle list to a strip, stitching

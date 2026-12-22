@@ -28,76 +28,53 @@ the map the gate holds):
    surface.
 
 The library is upstream's translation units, listed in `build.zig` rather
-than globbed, plus `src/abi_shim.c`. It is static by default; `-Dshared=true`
-builds a shared library through upstream's export seam, `MESHOPTIMIZER_API`
-(`meshoptimizer.h:17-20`), which the gate builds. The Zig module compiles no
-C, and depends on aegis for its refusal frames and its mark for untrusted
-input.
-
-Build options, each mirrored into the `zmeshopt_options` module so the Zig
-side cannot disagree with how the C++ was compiled:
-
-- `-Dsanitize_c=true` compiles the C++ with Zig's undefined-behaviour
-  sanitizer. It is off by default and not tied to `optimize`: the sanitizer
-  calls into a runtime linked only into a compilation that is itself
-  sanitized, so a consumer who did not forward `optimize` would get an
-  undefined `__ubsan_handle_*` symbol naming nothing they can act on.
-- `-Dsimd=false` compiles upstream's scalar kernels
-  (`MESHOPTIMIZER_NO_SIMD`). Codegen only: no type changes layout with it.
-- `-Dshared=true`, above.
+than globbed, plus `src/abi_shim.c`, linked statically. The Zig module
+compiles no C, and depends on aegis for its refusal frames and its mark for
+untrusted input. There are no build options: what a consumer gets is one
+library, and the development build compiles the variants the tests need (the
+C++ under Zig's undefined-behaviour sanitizer, whose runtime only a sanitized
+compilation links, and upstream's scalar kernels, `MESHOPTIMIZER_NO_SIMD`,
+which change code generation and no type's layout).
 
 `MESHOPTIMIZER_NO_WRAPPERS` is always defined: it drops the header's C++
 template wrappers, which re-spell functions the C interface already exports.
 No configuration macro changes a type's layout, so there is no configuration
 a caller and the library could disagree about.
 
-## The vendored upstream
+## The upstream
 
 | | |
 |---|---|
 | Source | <https://github.com/zeux/meshoptimizer> |
-| Version | 1.2 (`MESHOPTIMIZER_VERSION 1020`, `src/meshoptimizer.h:15`) |
-| Tag | `v1.2` |
-| Commit | `9d9890c73011d75920af614485296d1e03e95448` |
-| Commit date | 2026-06-29 |
-| License | MIT (`libs/meshoptimizer/LICENSE.md`) |
+| Version | 1.3 (`MESHOPTIMIZER_VERSION 1030`) |
+| Tag | `v1.3` |
+| Commit | `9e1f07b159d3cb777f1c67ed31fc11fd117986f4` |
+| Commit date | 2026-09-25 |
+| License | MIT |
 
-Taken: the whole of upstream's `src/` directory, every translation unit and
-the one public header, and `LICENSE.md`. Left out: `demo/` and `tools/`
-(upstream's demo and the gltfpack and wasm tooling), `extern/` (third-party
-code those use), `gltf/` (gltfpack), `js/` (the JavaScript distribution), and
-upstream's build and repository documentation, which `build.zig` and this
-file supersede.
+meshoptimizer is a dependency in `build.zig.zon`, pinned by commit and by the
+hash of its contents, so what compiles is upstream at that commit and nothing
+else. Nothing is patched. `build.zig` compiles every translation unit of
+upstream's `src/` and installs its one public header.
 
-`libs/meshoptimizer` is upstream at that commit, unmodified. `ci/vendor.zig`
-(`bay dev check-vendor`) holds that: the development build fetches upstream
-at the commit by URL and hash (the dev dependency `meshoptimizer`), and the
-check compares every taken path byte for byte with no exclusion list,
-refuses anything beside them, requires this file to name the commit
-`build.zig.zon` pins, and requires `build.zig` to compile every vendored
-translation unit and name none that is missing. `.gitattributes` marks the
-tree `-text`, so a Windows checkout does not rewrite its line endings.
+### Moving to a new release
 
-### Re-vendoring
-
-1. Copy upstream's `src/` and `LICENSE.md` at the new tag over
-   `libs/meshoptimizer/`.
-2. Re-pin the dev dependency at the new commit (`bay add --dev --name
-   meshoptimizer "git+https://github.com/zeux/meshoptimizer?ref=<tag>#<commit>"`)
-   and update the table above; `bay dev check-vendor` refuses a record that
-   does not name the pinned commit.
-3. Update `meshopt_sources` in `build.zig`; the vendor check refuses a
-   translation unit vendored but not compiled.
-4. `bay test`. The ABI check fails over any signature, layout or flag that
+1. Re-pin the dependency at the new tag's commit (`bay add --name meshoptimizer
+   "git+https://github.com/zeux/meshoptimizer#<commit>"`) and update
+   the table above.
+2. Bring `meshopt_sources` in `build.zig` in line with upstream's `src/`. A
+   unit left out leaves the functions it defines undefined, and the tests that
+   call them do not link.
+3. `bay test`. The ABI check fails over any signature, layout or flag that
    changed, and over a header function no extern binds.
-5. Re-read [What upstream does](#what-upstream-does-and-what-zmeshopt-does-about-it)
+4. Re-read [What upstream does](#what-upstream-does-and-what-zmeshopt-does-about-it)
    and update what changed with the binding.
 
 ## What upstream does, and what zmeshopt does about it
 
 **Two exported functions are not in the header, and are not bound.**
-`meshopt_simplifyEdge` (`src/simplifier.cpp:2344`) and
-`meshopt_optimizeVertexCacheTable` (`src/vcacheoptimizer.cpp:169`) have
+`meshopt_simplifyEdge` (`src/simplifier.cpp`) and
+`meshopt_optimizeVertexCacheTable` (`src/vcacheoptimizer.cpp`) have
 external linkage and no declaration in `meshoptimizer.h`; the second takes a
 `meshopt::VertexScoreTable*`, a C++ type, so it is not C-callable. They are
 upstream's internal seams under the public functions. The header is the
@@ -105,14 +82,14 @@ contract, and the binding stops at it.
 
 **Two helpers exist only as C++ inline functions.** `meshopt_quantizeUnorm`
 and `meshopt_quantizeSnorm` sit behind `#ifdef __cplusplus`
-(`meshoptimizer.h:1005-1021`), so there is no symbol to bind and a C host
+(`meshoptimizer.h`), so there is no symbol to bind and a C host
 never had them. `src/quantize.zig` reimplements both operation for
 operation; `ci/coverage.zig` reads the header's inline helpers and requires
 each to have a Zig declaration and a test on record.
 
 **The experimental surface is marked, not separated.**
 `MESHOPTIMIZER_EXPERIMENTAL` expands to `MESHOPTIMIZER_API`
-(`meshoptimizer.h:32-33`), and upstream reserves the right to change those
+(`meshoptimizer.h`), and upstream reserves the right to change those
 functions between minor versions. They are bound, and each carries the
 marker in its doc comment.
 
@@ -126,16 +103,16 @@ see [Refusals](#refusals).
 setting one changes every later call in every thread, and none may be set
 while another thread calls in:
 
-- the allocator hook, `meshopt_setAllocator` (`meshoptimizer.h:1000`), with
+- the allocator hook, `meshopt_setAllocator` (`meshoptimizer.h`), with
   no way to read the previous hooks back; see
   [The caller's resources](#the-callers-resources). Its calling convention
   is a macro, `MESHOPTIMIZER_ALLOC_CALLCONV`: `__cdecl` under MSVC, empty
-  elsewhere (`meshoptimizer.h:23-27`), which on x86-64 is the one convention
+  elsewhere (`meshoptimizer.h`), which on x86-64 is the one convention
   either way;
 - the index codec version every encode writes, `gEncodeIndexVersion`
-  (`indexcodec.cpp:16`), which `encodeIndexVersion` sets;
+  (`indexcodec.cpp`), which `encodeIndexVersion` sets;
 - the vertex codec version every encode that names none writes,
-  `gEncodeVertexVersion` (`vertexcodec.cpp:125`), which
+  `gEncodeVertexVersion` (`vertexcodec.cpp`), which
   `encodeVertexVersion` sets; `encodeVertexBufferLevel` takes a version per
   call instead.
 
@@ -143,8 +120,8 @@ while another thread calls in:
 vertex and meshlet decoders return `-1` for a header that is not theirs or a
 version newer than they read, `-2` for bytes that end before the encoding
 does, and `-3` for an encoding that does not end where the bytes do
-(`indexcodec.cpp:386-394`, `vertexcodec.cpp:1828-1869`,
-`meshletcodec.cpp:366-373`). The frame a refusal pushes names which.
+(`indexcodec.cpp`, `vertexcodec.cpp`,
+`meshletcodec.cpp`). The frame a refusal pushes names which.
 
 ## Refusals
 
@@ -194,7 +171,7 @@ each block holding its total size. The header keeps the block 16-aligned, so
 no alignment upstream assumes is lowered. It is correct whatever order
 upstream frees in (its own `meshopt_Allocator` frees last-in first-out, and
 the adapter does not rely on it). Upstream uses every allocation unchecked
-(`meshoptimizer.h:1183-1185`), so an allocator that refuses ends the program
+(`meshoptimizer.h`), so an allocator that refuses ends the program
 with a panic naming the size rather than handing upstream a null. The suite
 drives the seam through a counting allocator and requires every allocation
 to be freed.
@@ -204,7 +181,7 @@ to be freed.
 The externs are hand-written, so nothing in either compiler checks that they
 still agree with the header, and a `size_t` narrowed to `c_int` links
 cleanly and corrupts. `src/testing/abi.zig` checks it at compile time. The
-development build translates `src/abi_shim.h`, which includes the vendored
+development build translates `src/abi_shim.h`, which includes the installed
 header (`meshoptimizer_h`, on the test module only), and the check walks
 `src/c/` against it by reflection:
 
@@ -258,7 +235,7 @@ the raw shapes, against a verdict table per backend and operating system:
 where a pair was measured exact it requires exact, where it was measured
 broken it requires the miscompile still to be there, so a Zig release that
 fixes a backend fails the watch and the shim is retired rather than kept.
-The ABI check pins the counts of both shapes, so a re-vendor that brings a
+The ABI check pins the counts of both shapes, so a release that brings a
 new one is refused until the shim covers it.
 
 **The verdict tables were measured on Zig 0.16.0, and 0.17.0's verdict for
@@ -335,7 +312,7 @@ through the build's options module.
 zmeshopt handles no file format. A glTF document carrying
 `EXT_meshopt_compression` needs a parser for its buffer views, and the host
 decodes each compressed view by its mode and filter with this package's
-decoders. `tests/interop.zig` runs that against zcgltf 0.2.0, a dev
+decoders. `tests/interop.zig` runs that against zcgltf, a dev
 dependency: zmeshopt encodes a mesh through every mode the extension
 defines and the exponential filter, zcgltf parses an asset whose buffer
 views carry the streams, zmeshopt decodes what cgltf's metadata points at
@@ -376,8 +353,7 @@ sanitizer, without it, and with the scalar kernels under the sanitizer:
   every destination survive. Under `bay fuzz` Zig's fuzzer drives the same
   properties;
 - the C smoke test, which includes `<meshoptimizer.h>` through the
-  artifact's installed header with no Zig in the picture, the shared
-  library, the examples, built and run, the interop test with zcgltf, and
+  artifact's installed header with no Zig in the picture, the examples, built and run, the interop test with zcgltf, and
   the bench, each row once.
 
 The development build reaches zmeshopt as a dependency, so the artifact,
@@ -390,8 +366,7 @@ the idiomatic layer's reach, one extern at a time.
 
 ## Contributing
 
-- `libs/meshoptimizer` is upstream verbatim; the vendor check refuses an
-  edit. Behaviour zmeshopt needs that upstream lacks lives in `src/`, and a
+- Upstream is compiled verbatim. Behaviour zmeshopt needs that upstream lacks lives in `src/`, and a
   fix to upstream belongs upstream.
 - New source files are added to the explicit lists in `build.zig`; there
   are no globs, so nothing starts compiling by accident.

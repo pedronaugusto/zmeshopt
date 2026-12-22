@@ -31,7 +31,7 @@ pub fn encodeMeshletBound(max_vertices: usize, max_triangles: usize) usize {
 /// references (`I`) and `triangle_count` 3-byte or packed 4-byte triangles
 /// (`T` = `[3]u8` or `u32`, packed as `a | b<<8 | c<<16`): the counts the
 /// encoding carried, each at most 256. The decoder writes whole words, so
-/// each slice holds its count's bytes rounded up to 4 (`meshoptimizer.h:340`).
+/// each slice holds its count's bytes rounded up to 4 (`meshoptimizer.h`).
 /// Safe on untrusted input, but may produce garbage data.
 pub fn decodeMeshlet(comptime I: type, comptime T: type, vertices: []align(4) I, vertex_count: usize, triangles: []align(4) T, triangle_count: usize, encoded: failure_.Encoded, failure: *failure_.Failure) failure_.Error!void {
     comptime if (I != u16 and I != u32) @compileError("zmeshopt: the meshlet codec decodes vertex references to u16 or u32, not " ++ @typeName(I));
@@ -46,7 +46,7 @@ pub fn decodeMeshlet(comptime I: type, comptime T: type, vertices: []align(4) I,
 /// Raw-mode meshlet decode of `vertex_count` vertex references and
 /// `triangle_count` packed triangles, each at most 256. The SIMD decoder
 /// writes whole groups of 4, so each slice holds its count rounded up to a
-/// multiple of 4 (`meshletcodec.cpp:874-883`). Safe on untrusted input.
+/// multiple of 4 (`meshletcodec.cpp`). Safe on untrusted input.
 pub fn decodeMeshletRaw(vertices: []align(16) u32, vertex_count: usize, triangles: []align(16) u32, triangle_count: usize, encoded: failure_.Encoded, failure: *failure_.Failure) failure_.Error!void {
     try failure_.held(failure, .decode_meshlet_raw, check.range(vertex_count <= 256 and triangle_count <= 256));
     try failure_.held(failure, .decode_meshlet_raw, check.room(vertices.len, std.mem.alignForward(usize, vertex_count, 4)));

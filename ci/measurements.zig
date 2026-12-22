@@ -3,11 +3,13 @@
 //! the block from this program and fails when the two differ, so no count in
 //! the README is written by hand. Run from the repository root.
 const std = @import("std");
+const aegis = @import("aegis");
 const Io = std.Io;
 
 /// The largest file read.
 const max_file_bytes = 1 << 22;
-const header = "libs/meshoptimizer/src/meshoptimizer.h";
+/// Upstream's header, embedded by build.zig.
+const header = @embedFile("meshoptimizer.h");
 
 const Row = struct { value: []const u8, description: []const u8 };
 
@@ -20,9 +22,8 @@ pub fn main(init: std.process.Init) !u8 {
 
     // At the start of a line: the C++ allocator class indents the same
     // macro on a member, which is no entry point.
-    const declarations = try cwd.readFileAlloc(io, header, a, .limited(max_file_bytes));
-    const api = atLineStart(declarations, "MESHOPTIMIZER_API");
-    const experimental = atLineStart(declarations, "MESHOPTIMIZER_EXPERIMENTAL");
+    const api = atLineStart(header, "MESHOPTIMIZER_API");
+    const experimental = atLineStart(header, "MESHOPTIMIZER_EXPERIMENTAL");
     const externs = try countInDirectory(a, io, cwd, "src/c", ".zig", "pub extern fn meshopt_");
     var buffer: [4096]u8 = undefined;
     // The ABI guard's reverse sweep pairs every header function with its
@@ -33,15 +34,15 @@ pub fn main(init: std.process.Init) !u8 {
         try stderr.interface.flush();
         return 1;
     }
-    const manifest = try cwd.readFileAlloc(io, "build.zig.zon", a, .limited(1 << 20));
+    const manifest = try aegis.own.readFile(io, cwd, "build.zig.zon", a, .fromRaw(1 << 20));
     const rows = [_]Row{
         .{ .value = version(manifest) orelse return error.NoVersion, .description = "version (one home: `build.zig.zon`)" },
-        .{ .value = try a.print("{d}", .{externs}), .description = "C entry points (`MESHOPTIMIZER_API` and `MESHOPTIMIZER_EXPERIMENTAL` in the vendored header), each with its Zig extern" },
+        .{ .value = try a.print("{d}", .{externs}), .description = "C entry points (`MESHOPTIMIZER_API` and `MESHOPTIMIZER_EXPERIMENTAL` in the header), each with its Zig extern" },
         .{ .value = try a.print("{d}", .{experimental}), .description = "of them marked experimental by upstream, bound and labelled" },
-        .{ .value = try a.print("{d}", .{try countLines(a, io, cwd, "src/abi_shim.h", "ZMESHOPT_SHIM_API size_t") + try countLines(a, io, cwd, "src/abi_shim.h", "ZMESHOPT_SHIM_API void")}), .description = "forwarders in `src/abi_shim.c` for the two caller shapes Zig 0.16.0 miscompiled" },
+        .{ .value = try a.print("{d}", .{try countLines(a, io, cwd, "src/abi_shim.h", "size_t zmeshopt_shim_") + try countLines(a, io, cwd, "src/abi_shim.h", "void zmeshopt_shim_")}), .description = "forwarders in `src/abi_shim.c` for the two caller shapes Zig 0.16.0 miscompiled" },
         .{ .value = try a.print("{d}", .{try countLines(a, io, cwd, "src/testing/abi.zig", "try expectDrift(")}), .description = "deliberate drifts the ABI guard must name (`src/testing/abi.zig`)" },
         .{ .value = try a.print("{d}", .{try countLines(a, io, cwd, "tests/c_smoke.c", "assert(")}), .description = "assertions in the standalone C smoke test" },
-        .{ .value = try a.print("{d}", .{try countTranslationUnits(a, io, cwd)}), .description = "vendored meshoptimizer translation units `build.zig` compiles" },
+        .{ .value = try a.print("{d}", .{try countTranslationUnits(a, io, cwd)}), .description = "meshoptimizer translation units `build.zig` compiles" },
     };
     var stdout = Io.File.stdout().writer(io, &buffer);
     try stdout.interface.writeAll("| | |\n|---:|---|\n");
@@ -67,13 +68,13 @@ fn countInDirectory(a: std.mem.Allocator, io: Io, root: Io.Dir, path: []const u8
     var it = dir.iterate();
     while (try it.next(io)) |entry| {
         if (entry.kind != .file or !std.mem.endsWith(u8, entry.name, suffix)) continue;
-        total += startingWith(try dir.readFileAlloc(io, entry.name, a, .limited(max_file_bytes)), prefix);
+        total += startingWith(try aegis.own.readFile(io, dir, entry.name, a, .fromRaw(max_file_bytes)), prefix);
     }
     return total;
 }
 
 fn countLines(a: std.mem.Allocator, io: Io, root: Io.Dir, path: []const u8, prefix: []const u8) !usize {
-    return startingWith(try root.readFileAlloc(io, path, a, .limited(max_file_bytes)), prefix);
+    return startingWith(try aegis.own.readFile(io, root, path, a, .fromRaw(max_file_bytes)), prefix);
 }
 
 fn startingWith(text: []const u8, prefix: []const u8) usize {
@@ -95,15 +96,14 @@ fn atLineStart(text: []const u8, prefix: []const u8) usize {
     return count;
 }
 
-/// The quoted `libs/meshoptimizer/….cpp` paths in build.zig.
+/// The quoted `.cpp` names in build.zig.
 fn countTranslationUnits(a: std.mem.Allocator, io: Io, root: Io.Dir) !usize {
-    const text = try root.readFileAlloc(io, "build.zig", a, .limited(max_file_bytes));
+    const text = try aegis.own.readFile(io, root, "build.zig", a, .fromRaw(max_file_bytes));
     var count: usize = 0;
     var from: usize = 0;
-    while (std.mem.findPos(u8, text, from, "\"libs/meshoptimizer/")) |at| {
-        const end = std.mem.findScalarPos(u8, text, at + 1, '"') orelse break;
-        if (std.mem.endsWith(u8, text[at + 1 .. end], ".cpp")) count += 1;
-        from = end + 1;
+    while (std.mem.findPos(u8, text, from, ".cpp\",")) |at| {
+        count += 1;
+        from = at + 1;
     }
     return count;
 }

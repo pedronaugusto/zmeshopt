@@ -1,10 +1,9 @@
 {
+  "site": {"description": "Bindings for meshoptimizer: every function, with preconditions checked and refusals named", "category": "graphics", "license": "MIT"},
+  "policy": "family",
   "sources": ["src"],
   "test_roots": ["src/zmeshopt.zig"],
-  "test_dependencies": ["meshoptimizer_h"],
-  "shipped": {
-    "libs": "the vendored meshoptimizer: the library compiles its translation units, and the installed header is its file"
-  },
+  "test_dependencies": ["shakedown", "meshoptimizer_h"],
   "docs": {
     "zig build docs -- usage": {
       "source": "examples/usage.zig",
@@ -20,24 +19,17 @@
     ["zig", "build", "check-comments"],
     ["zig", "build", "check-coverage"],
     ["zig", "build", "check-ignored"],
-    ["zig", "build", "check-numbers"],
-    ["zig", "build", "check-vendor"]
+    ["zig", "build", "check-numbers"]
   ],
   "fuzz": {
     "parsers": ["decodeIndexBuffer", "decodeIndexSequence", "decodeIndexVersion", "decodeMeshlet", "decodeMeshletRaw", "decodeVertexBuffer", "decodeVertexVersion"]
   },
-  "glint_paths": ["src", "examples", "ci", "build.zig"],
   "glint": {
     "rules": [
-      {"id": "P001", "level": "gate"},
       {"id": "P003", "level": "gate"},
       {"id": "Z026", "level": "gate"},
       {"id": "A001", "level": "gate"},
-      {"id": "A002", "level": "gate"},
-      {"id": "A003", "level": "gate"},
-      {"id": "A004", "level": "gate"},
-      {"id": "A005", "level": "gate"},
-      {"id": "A006", "level": "gate"}
+      {"id": "A004", "level": "gate"}
     ]
   }
 }

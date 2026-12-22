@@ -17,7 +17,7 @@ const c = @import("c.zig").allocator;
 /// the previous one, so `gpa` must outlive every later meshoptimizer call,
 /// and this must not run while another call does. A refusal panics, naming
 /// the size: upstream uses every allocation unchecked
-/// (`meshoptimizer.h:1183-1185`), so it cannot take a failure.
+/// (`meshoptimizer.h`), so it cannot take a failure.
 pub fn setAllocator(gpa: std.mem.Allocator) void {
     installed = gpa;
     c.meshopt_setAllocator(zigAllocate, zigDeallocate);
@@ -56,7 +56,7 @@ fn refused(size: usize) noreturn {
     std.debug.panic(refusal_message, .{size});
 }
 
-const refusal_message = "zmeshopt: the installed allocator refused {d} bytes, and meshoptimizer uses every allocation unchecked (meshoptimizer.h:1183), so it cannot take a failure";
+const refusal_message = "zmeshopt: the installed allocator refused {d} bytes, and meshoptimizer uses every allocation unchecked (meshoptimizer.h), so it cannot take a failure";
 
 /// A counting allocator over the page allocator, in static storage because
 /// the install is irreversible: whatever backs the hook must live as long as

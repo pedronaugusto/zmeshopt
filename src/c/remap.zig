@@ -1,6 +1,6 @@
 //! meshoptimizer C declarations: indexing and remapping.
 //!
-//! Mirrors the indexing/remap region of `libs/meshoptimizer/src/meshoptimizer.h`
+//! Mirrors the indexing/remap region of `meshoptimizer.h`
 //! exactly. A declaration belongs to the module named after its header region,
 //! so there is nothing to decide and nothing to drift. `src/c.zig` lists every
 //! one of these modules and is what the ABI cross-check walks.
@@ -42,7 +42,7 @@ pub extern fn meshopt_remapVertexBuffer(destination: *anyopaque, vertices: *cons
 /// unindexed input (the identity sequence is remapped).
 pub extern fn meshopt_remapIndexBuffer(destination: [*]u32, indices: ?[*]const u32, index_count: usize, remap: [*]const u32) void;
 
-/// EXPERIMENTAL upstream: filters out degenerate and duplicate triangles
+/// Filters out degenerate and duplicate triangles
 /// (opposite windings preserved); returns the remaining index count.
 /// The first `vertex_size` bytes of each vertex are the equality key.
 pub extern fn meshopt_filterIndexBuffer(destination: [*]u32, indices: [*]const u32, index_count: usize, vertices: *const anyopaque, vertex_count: usize, vertex_size: usize, vertex_stride: usize) usize;

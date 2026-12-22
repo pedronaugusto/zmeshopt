@@ -1,4 +1,4 @@
-//! `EXT_meshopt_compression` end to end against zcgltf 0.2.0, both packages
+//! `EXT_meshopt_compression` end to end against zcgltf, both packages
 //! in one process: zmeshopt encodes a mesh, the test writes the glTF JSON a
 //! compressed asset carries, zcgltf parses it, zmeshopt decodes what cgltf's
 //! metadata points at, and cgltf's accessor API reads the decoded bytes,
@@ -112,10 +112,12 @@ test "a compressed glTF asset round-trips through zcgltf" {
     //    unloaded; the compressed buffers load from their data URIs.
     var options = std.mem.zeroes(zcgltf.Options);
     options.memory = zcgltf.memoryOptions(&gpa);
-    const data = try zcgltf.parse(&options, .init(json));
-    defer zcgltf.free(data);
-    try zcgltf.loadBuffers(&options, data, null);
-    try zcgltf.validate(data);
+    var asset_failure: zcgltf.Failure = .{};
+    const document = try zcgltf.parse(&options, .init(json), &asset_failure);
+    defer document.deinit();
+    const data = document.data;
+    try zcgltf.loadBuffers(&options, data, null, &asset_failure);
+    try zcgltf.validate(data, &asset_failure);
 
     const views = data.buffer_views.?;
     try std.testing.expect(views[0].has_meshopt_compression != 0);
@@ -129,7 +131,7 @@ test "a compressed glTF asset round-trips through zcgltf" {
 
     // 4. Decode each view's compressed region with zmeshopt and hand the
     //    result to cgltf through `view.data`. Each pointer is set before its
-    //    decode, so `free` owns it on every path.
+    //    decode, so `deinit` owns it on every path.
     const vertices = try allocView(data, [3]u32, views[0].meshopt_compression.count);
     views[0].data = vertices.ptr;
     try zmeshopt.decodeVertexBuffer([3]u32, vertices, compressed(&views[0]), &failure);

@@ -7,11 +7,32 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 
 ## [Unreleased]
 
+### Breaking
+
+- The build options are gone, and with them `zmeshopt.options`: `shared`,
+  `simd` and `sanitize_c`. The library is static, with upstream's SIMD
+  kernels, and no option a consumer's build turns can change it.
+
+### Added
+
+- `generateNormals`, with `NormalOptions`: one normal per triangle corner,
+  averaged up to a crease angle and optionally smoothed. New in meshoptimizer
+  1.3 and experimental upstream.
+- `remesh` and `remeshBound`, with `RemeshOptions`, `RemeshResolution` and
+  `RemeshTriangle`: a closed mesh approximating the original on a voxel grid.
+  New in meshoptimizer 1.3 and experimental upstream.
+- `SimplifyOptions.preserve_folds` and `SimplifyOptions.error_clamped`,
+  experimental upstream.
+
 ### Changed
 
-- The hardened tier fuzzes the suite's properties in the sanitized SIMD arm alone, the new
-  `test-ubsan` step: the suite runs in three arms, and Zig keeps a fuzz test's corpus by its
-  name, so fuzzing every arm had them contend for one.
+- meshoptimizer 1.3, from 1.2. The index filters, the opacity micromap
+  functions, `generateTangents` and `computePositionExponent` are no longer
+  experimental upstream.
+- meshoptimizer is a dependency pinned by commit and hash rather than a copy
+  in `libs/`. It is fetched with the package.
+- Requires Zig 0.17.1, and aegis 0.5.1, whose types `zmeshopt.Failure` and
+  `zmeshopt.Encoded` are.
 
 ## [0.3.0] - 2026-10-25
 
