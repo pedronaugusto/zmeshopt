@@ -12,6 +12,8 @@
  * backend. src/testing/abi.zig pins the raw late-float count at 8; an
  * upgrade that adds one must extend this file and that count together.
  */
+#include <setjmp.h>
+#include <signal.h>
 #include <stddef.h>
 
 #include "meshoptimizer.h"
@@ -310,4 +312,24 @@ void zmeshopt_canary_shim_coverage(struct meshopt_CoverageStatistics* out, const
     out->coverage[1] = 2.5f;
     out->coverage[2] = 3.75f;
     out->extent = 5.0f;
+}
+
+static jmp_buf zmeshopt_canary_aborted;
+
+static void zmeshopt_canary_abort(int signal_number) {
+    (void)signal_number;
+    longjmp(zmeshopt_canary_aborted, 1);
+}
+
+/* 1 where upstream's asserts are compiled in: the call breaks one, and does
+ * nothing else wrong. */
+int zmeshopt_canary_asserts(void) {
+    void (*before)(int) = signal(SIGABRT, zmeshopt_canary_abort);
+    int on = 1;
+    if (setjmp(zmeshopt_canary_aborted) == 0) {
+        meshopt_encodeIndexBufferBound(4, 1);
+        on = 0;
+    }
+    signal(SIGABRT, before);
+    return on;
 }

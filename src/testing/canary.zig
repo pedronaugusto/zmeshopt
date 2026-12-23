@@ -248,3 +248,13 @@ test "shim canary: zmeshopt_shim_analyzeCoverage's shape (out-param)" {
     try std.testing.expectEqual(@as(f32, 3.75), stats.coverage[2]);
     try std.testing.expectEqual(@as(f32, 5.0), stats.extent);
 }
+
+extern fn zmeshopt_canary_asserts() c_int;
+
+test "upstream's asserts are compiled into Debug and ReleaseSafe, and out of the other two" {
+    const on = switch (builtin.optimize) {
+        .debug, .safe => true,
+        .fast, .small => false,
+    };
+    try std.testing.expectEqual(on, zmeshopt_canary_asserts() != 0);
+}

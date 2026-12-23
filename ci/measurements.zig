@@ -41,7 +41,7 @@ pub fn main(init: std.process.Init) !u8 {
         .{ .value = try a.print("{d}", .{experimental}), .description = "of them marked experimental by upstream, bound and labelled" },
         .{ .value = try a.print("{d}", .{try countLines(a, io, cwd, "src/abi_shim.h", "size_t zmeshopt_shim_") + try countLines(a, io, cwd, "src/abi_shim.h", "void zmeshopt_shim_")}), .description = "forwarders in `src/abi_shim.c` for the two caller shapes Zig 0.16.0 miscompiled" },
         .{ .value = try a.print("{d}", .{try countLines(a, io, cwd, "src/testing/abi.zig", "try expectDrift(")}), .description = "deliberate drifts the ABI guard must name (`src/testing/abi.zig`)" },
-        .{ .value = try a.print("{d}", .{try countLines(a, io, cwd, "tests/c_smoke.c", "assert(")}), .description = "assertions in the standalone C smoke test" },
+        .{ .value = try a.print("{d}", .{try countLines(a, io, cwd, "tests/c_smoke.c", "CHECK(")}), .description = "checks in the standalone C smoke test" },
         .{ .value = try a.print("{d}", .{try countTranslationUnits(a, io, cwd)}), .description = "meshoptimizer translation units `build.zig` compiles" },
     };
     var stdout = Io.File.stdout().writer(io, &buffer);

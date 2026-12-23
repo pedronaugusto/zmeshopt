@@ -121,22 +121,24 @@ pub fn dev(b: *std.Build, tools: type) void {
 
     //=====================================================================
     // Tests: against the C++ under Zig's undefined-behaviour sanitizer, as a
-    // consumer builds it by default, and with the scalar kernels in place of
-    // the SIMD ones. The suite's C++ is the dependency's artifact, so the
-    // C++ a consumer links is the C++ tested.
+    // consumer builds it by default, with the scalar kernels in place of the
+    // SIMD ones, and in ReleaseFast, where upstream's asserts are gone. The
+    // suite's C++ is the dependency's artifact, so the C++ a consumer links
+    // is the C++ tested.
     //=====================================================================
 
-    const arms = [_]struct { name: []const u8, variant: Variant, fuzzed: bool = false }{
+    const arms = [_]struct { name: []const u8, variant: Variant, fuzzed: bool = false, optimize: ?std.lang.Optimize = null }{
         .{ .name = "zmeshopt-tests-ubsan", .variant = .{ .sanitize = .full }, .fuzzed = true },
         .{ .name = "zmeshopt-tests", .variant = .{} },
         .{ .name = "zmeshopt-tests-scalar", .variant = .{ .sanitize = .full, .simd = false } },
+        .{ .name = "zmeshopt-tests-release", .variant = .{}, .optimize = .fast },
     };
     // The sanitized SIMD arm alone: the one binary the hardened tier fuzzes. Zig keeps a fuzz
     // test's corpus by its name, so the same properties fuzzed in every arm would contend for
     // one corpus, which preflight's campaign refuses by name.
     const ubsan_step = b.step("test-ubsan", "Run the zmeshopt tests against the C++ under the undefined-behaviour sanitizer, SIMD kernels, alone");
     for (arms) |arm| {
-        const tests = suite(b, p, target, optimize, arm.name, arm.variant, filters);
+        const tests = suite(b, p, target, arm.optimize orelse optimize, arm.name, arm.variant, filters);
         const run = b.addRunArtifact(tests);
         test_step.dependOn(&run.step);
         if (arm.fuzzed) ubsan_step.dependOn(&run.step);
