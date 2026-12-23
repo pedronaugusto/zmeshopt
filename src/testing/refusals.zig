@@ -2,6 +2,7 @@
 //! made with whatever indices a test gives.
 const std = @import("std");
 const zmeshopt = @import("../zmeshopt.zig");
+const check = @import("../check.zig");
 
 const P = [3]f32;
 const Uv = [2]f32;
@@ -184,6 +185,58 @@ test "a position at the limit is taken by every call, and the next float past it
 test "a mesh too small to divide by is refused by every call that would" {
     var v: [3]P = .{ .{ 0, 0, 0 }, .{ 1e-37, 0, 0 }, .{ 0, 1e-37, 0 } };
     try expectPlaced(&v, .out_of_range, 0);
+}
+
+/// Makes every call where upstream reads only the vertices the indices name,
+/// on one triangle of a mesh of 4,096 where every other vertex is `rest`, and
+/// expects `reason` and `at`, or no refusal where `reason` is null.
+fn expectNamed(rest: P, named: [3]P, reason: ?@FieldType(zmeshopt.Frame, "reason"), at: u64) !void {
+    var v: [4096]P = @splat(rest);
+    const corners: []const u32 = &.{ 9, 2048, 4000, 4000, 2048, 9 };
+    v[9], v[2048], v[4000] = named;
+    var room: Room = .{};
+    const r = &room;
+    r.indices[0..6].* = corners[0..6].*;
+    var failure: zmeshopt.Failure = .{};
+    const f = &failure;
+    const sparse: zmeshopt.SimplifyOptions = .{ .sparse = true };
+    inline for (0..8) |which| {
+        failure = .{};
+        errdefer std.log.err("call {d}", .{which});
+        const before = check.positions_read;
+        const result = switch (which) {
+            0 => zmeshopt.buildMeshlets(P, &r.meshlets, &r.words, &r.bytes, corners, &v, 3, 1, 0, f),
+            1 => zmeshopt.buildMeshletsFlex(P, &r.meshlets, &r.words, &r.bytes, corners, &v, 3, 1, 1, 0, 0, f),
+            2 => zmeshopt.buildMeshletsSpatial(P, &r.meshlets, &r.words, &r.bytes, corners, &v, 3, 1, 1, 0, f),
+            3 => zmeshopt.partitionClusters(P, &r.words, corners, &.{ 3, 3 }, &v, 1, f),
+            4 => zmeshopt.spatialSortTriangles(P, &r.words, corners, &v, f),
+            5 => zmeshopt.simplify(P, &r.words, corners, &v, 0, 0, sparse, f),
+            6 => zmeshopt.simplifyWithAttributes(P, &r.words, corners, &v, null, null, 0, 0, sparse, f),
+            7 => zmeshopt.simplifyWithUpdate(P, r.indices[0..6], &v, null, null, 0, 0, sparse, f),
+            else => comptime unreachable,
+        };
+        try std.testing.expect(check.positions_read - before <= corners.len);
+        if (reason) |want| {
+            try std.testing.expectError(error.OutOfRange, result);
+            try std.testing.expectEqual(want, failure.frames()[0].reason);
+            try std.testing.expectEqual(at, failure.frames()[0].at);
+        } else {
+            _ = try result;
+            try std.testing.expectEqual(@as(usize, 0), failure.frames().len);
+        }
+    }
+}
+
+test "a call on a part of a mesh reads the positions of that part alone, one for each index" {
+    const nan: P = @splat(std.math.nan(f32));
+    const triangle = [3]P{ .{ 0, 0, 0 }, .{ 1, 0, 0 }, .{ 0, 1, 0 } };
+    const small = [3]P{ .{ 0, 0, 0 }, .{ 1e-37, 0, 0 }, .{ 0, 1e-37, 0 } };
+    try expectNamed(.{ 5, 5, 5 }, triangle, null, 0);
+    // A vertex no index names refuses nothing.
+    try expectNamed(nan, triangle, null, 0);
+    try expectNamed(.{ 5, 5, 5 }, .{ triangle[0], nan, triangle[2] }, .value_out_of_range, 2048);
+    // The extent is the part's, and not the mesh's.
+    try expectNamed(.{ 5, 5, 5 }, small, .out_of_range, 0);
 }
 
 test "a bound past what a usize holds is refused, and no bound is below a smaller count's" {

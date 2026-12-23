@@ -86,7 +86,7 @@ pub fn simplify(comptime V: type, destination: []u32, indices: []const u32, vert
     try failure_.held(failure, .simplify, checkMesh(indices, target_index_count, target_error, options));
     try failure_.held(failure, .simplify, check.room(destination.len, indices.len));
     try failure_.bounded(failure, .simplify, indices, vertices.len);
-    try failure_.placed(failure, .simplify, V, vertices);
+    try placed(failure, .simplify, V, vertices, indices, options);
     var err: f32 = 0;
     const n = shim.zmeshopt_shim_simplify(target_error, destination.ptr, indices.ptr, indices.len, contract.floatPtr(V, vertices), vertices.len, @sizeOf(V), target_index_count, options, &err);
     return .{ .indices = destination[0..n], .err = err };
@@ -100,7 +100,7 @@ pub fn simplifyWithAttributes(comptime V: type, destination: []u32, indices: []c
     try failure_.held(failure, .simplify_with_attributes, check.room(destination.len, indices.len));
     try failure_.held(failure, .simplify_with_attributes, checkAttributes(attributes, vertices.len));
     try failure_.bounded(failure, .simplify_with_attributes, indices, vertices.len);
-    try failure_.placed(failure, .simplify_with_attributes, V, vertices);
+    try placed(failure, .simplify_with_attributes, V, vertices, indices, options);
     var err: f32 = 0;
     const n = shim.zmeshopt_shim_simplifyWithAttributes(
         target_error,
@@ -130,7 +130,7 @@ pub fn simplifyWithUpdate(comptime V: type, indices: []u32, vertices: []V, attri
     try failure_.held(failure, .simplify_with_update, checkMesh(indices, target_index_count, target_error, options));
     try failure_.held(failure, .simplify_with_update, checkAttributes(attributes, vertices.len));
     try failure_.bounded(failure, .simplify_with_update, indices, vertices.len);
-    try failure_.placed(failure, .simplify_with_update, V, vertices);
+    try placed(failure, .simplify_with_update, V, vertices, indices, options);
     var err: f32 = 0;
     const n = shim.zmeshopt_shim_simplifyWithUpdate(
         target_error,
@@ -149,6 +149,11 @@ pub fn simplifyWithUpdate(comptime V: type, indices: []u32, vertices: []V, attri
         &err,
     );
     return .{ .indices = indices[0..n], .err = err };
+}
+
+/// Refuses positions upstream cannot compute with, among those it reads.
+fn placed(failure: *failure_.Failure, call: failure_.Call, comptime V: type, vertices: []const V, indices: []const u32, options: Options) check.Error!void {
+    return if (options.sparse) failure_.placedNamed(failure, call, V, vertices, indices) else failure_.placed(failure, call, V, vertices);
 }
 
 /// Sloppy simplifier: does not preserve topology, sacrifices appearance for

@@ -173,9 +173,14 @@ leaves undefined for a float no integer holds: a coordinate that is not
 finite, or one so far out that a difference squared is not. Upstream clamps
 what comes out, so nothing is read out of bounds, and nothing is right either.
 Each call that computes with positions refuses a coordinate past `1e18` and a
-mesh whose extent is below `1e-30` and not 0, naming the vertex. The two that
-take one cluster of a mesh read that cluster's vertices alone, so that a mesh
-of many clusters is not read once for each.
+mesh whose extent is below `1e-30` and not 0, naming the vertex. Where upstream
+reads only the vertices the indices name, so does the check, one read for each
+index, and the extent is theirs: the three meshlet builders, the simplifiers
+with `sparse`, `partitionClusters`, `spatialSortTriangles` and the bounds of
+one cluster. A program that makes such a call for each cluster of a mesh
+does not read the mesh once for each, and a vertex no index names, whatever is
+in it, refuses nothing. The other calls compute with every vertex, named or
+not.
 
 The limit is this package's, not upstream's, which states none. The largest
 sum upstream makes of coordinates and then relies on is the squared distance of

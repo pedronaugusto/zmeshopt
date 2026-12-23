@@ -21,7 +21,7 @@ pub fn partitionClusters(comptime V: type, destination: []u32, cluster_indices: 
     contract.checkVertex(V, 3);
     try failure_.held(failure, .partition_clusters, checkClusters(destination, cluster_indices, cluster_index_counts, target_partition_size));
     try failure_.bounded(failure, .partition_clusters, cluster_indices, vertices.len);
-    try failure_.placed(failure, .partition_clusters, V, vertices);
+    try failure_.placedNamed(failure, .partition_clusters, V, vertices, cluster_indices);
     return c.meshopt_partitionClusters(destination.ptr, cluster_indices.ptr, cluster_indices.len, cluster_index_counts.ptr, cluster_index_counts.len, contract.floatPtr(V, vertices), vertices.len, @sizeOf(V), target_partition_size);
 }
 

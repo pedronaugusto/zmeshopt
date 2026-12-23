@@ -66,7 +66,7 @@ pub fn buildMeshlets(comptime V: type, meshlets: []Meshlet, meshlet_vertices: []
     try failure_.held(failure, .build_meshlets, checkBuildBuffers(meshlets, meshlet_vertices, meshlet_triangles, indices.len, max_vertices, max_triangles, max_triangles));
     try failure_.held(failure, .build_meshlets, check.range(cone_weight >= 0 and cone_weight <= 1));
     try failure_.bounded(failure, .build_meshlets, indices, vertices.len);
-    try failure_.placed(failure, .build_meshlets, V, vertices);
+    try failure_.placedNamed(failure, .build_meshlets, V, vertices, indices);
     const n = shim.zmeshopt_shim_buildMeshlets(cone_weight, meshlets.ptr, meshlet_vertices.ptr, meshlet_triangles.ptr, indices.ptr, indices.len, contract.floatPtr(V, vertices), vertices.len, @sizeOf(V), max_vertices, max_triangles);
     return meshlets[0..n];
 }
@@ -107,7 +107,7 @@ pub fn buildMeshletsFlex(comptime V: type, meshlets: []Meshlet, meshlet_vertices
     try failure_.held(failure, .build_meshlets_flex, check.range(cone_weight >= 0 and cone_weight <= 1));
     try failure_.held(failure, .build_meshlets_flex, check.atLeast(split_factor, 0));
     try failure_.bounded(failure, .build_meshlets_flex, indices, vertices.len);
-    try failure_.placed(failure, .build_meshlets_flex, V, vertices);
+    try failure_.placedNamed(failure, .build_meshlets_flex, V, vertices, indices);
     const n = shim.zmeshopt_shim_buildMeshletsFlex(cone_weight, split_factor, meshlets.ptr, meshlet_vertices.ptr, meshlet_triangles.ptr, indices.ptr, indices.len, contract.floatPtr(V, vertices), vertices.len, @sizeOf(V), max_vertices, min_triangles, max_triangles);
     return meshlets[0..n];
 }
@@ -120,7 +120,7 @@ pub fn buildMeshletsSpatial(comptime V: type, meshlets: []Meshlet, meshlet_verti
     try failure_.held(failure, .build_meshlets_spatial, checkBuildBuffers(meshlets, meshlet_vertices, meshlet_triangles, indices.len, max_vertices, min_triangles, max_triangles));
     try failure_.held(failure, .build_meshlets_spatial, check.atLeast(fill_weight, 0));
     try failure_.bounded(failure, .build_meshlets_spatial, indices, vertices.len);
-    try failure_.placed(failure, .build_meshlets_spatial, V, vertices);
+    try failure_.placedNamed(failure, .build_meshlets_spatial, V, vertices, indices);
     const n = shim.zmeshopt_shim_buildMeshletsSpatial(fill_weight, meshlets.ptr, meshlet_vertices.ptr, meshlet_triangles.ptr, indices.ptr, indices.len, contract.floatPtr(V, vertices), vertices.len, @sizeOf(V), max_vertices, min_triangles, max_triangles);
     return meshlets[0..n];
 }

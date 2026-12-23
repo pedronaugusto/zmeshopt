@@ -174,7 +174,13 @@ pub fn placed(failure: *Failure, call: Call, comptime V: type, vertices: []const
     return held(failure, call, check.spread(V, vertices));
 }
 
-/// `placed` for the vertices `indices` name alone, each in `vertices`.
+/// `placed` for the vertices `indices` name alone, each in `vertices`: for
+/// the calls where upstream reads no other, many of which may share a mesh.
+pub fn placedNamed(failure: *Failure, call: Call, comptime V: type, vertices: []const V, indices: []const u32) check.Error!void {
+    if (try held(failure, call, check.firstFarNamed(V, vertices, indices))) |at| return refuseValue(failure, call, at);
+}
+
+/// `placedNamed` where upstream divides by no extent.
 pub fn placedAt(failure: *Failure, call: Call, comptime V: type, vertices: []const V, indices: []const u32) error{OutOfRange}!void {
     for (indices) |index| if (!check.near(check.position(V, &vertices[index]))) return refuseValue(failure, call, index);
 }

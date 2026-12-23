@@ -51,7 +51,9 @@ argument from an untrusted mesh reaches them.
   option names.
 - Every call that computes with positions refuses one that is not finite or is
   past `1e18`, and a mesh whose extent is below `1e-30` and not 0. The new
-  `Reason` `value_out_of_range` names the vertex in `at`. Upstream converted
+  `Reason` `value_out_of_range` names the vertex in `at`. A call where
+  upstream reads only the vertices the indices name, as the meshlet builders
+  and a `sparse` simplification, asks it of those alone. Upstream converted
   the result to an integer, which C++ leaves undefined for a float no integer
   holds. `opacityMapMeasure` and `opacityMapRasterize` refuse a UV past
   `2^28` texels, `opacityMapMeasure` a target edge below `1e-20` that is not

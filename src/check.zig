@@ -4,6 +4,7 @@
 //! `std.debug.assert`.
 
 const std = @import("std");
+const builtin = @import("builtin");
 const aegis = @import("aegis");
 const contract = @import("contract.zig");
 
@@ -88,7 +89,11 @@ pub fn near(p: @Vector(3, f32)) bool {
     return @reduce(.And, @abs(p) <= @as(@Vector(3, f32), @splat(farthest)));
 }
 
+/// How many positions this thread has read, for the tests alone.
+pub threadlocal var positions_read: if (builtin.is_test) usize else void = if (builtin.is_test) 0 else {};
+
 pub fn position(comptime V: type, vertex: *const V) [3]f32 {
+    if (builtin.is_test) positions_read += 1;
     return contract.leading(V, 3, vertex).*;
 }
 
@@ -103,6 +108,27 @@ pub fn spread(comptime V: type, vertices: []const V) Error!void {
         low = @min(low, p);
         high = @max(high, p);
     }
+    try divisible(low, high);
+}
+
+/// `firstFar` and `spread` in one, for the vertices `indices` name alone,
+/// each in `vertices`. Reads one position for each index, and nothing of a
+/// vertex none names.
+pub fn firstFarNamed(comptime V: type, vertices: []const V, indices: []const u32) Error!?u32 {
+    if (indices.len == 0) return null;
+    var low: @Vector(3, f32) = @splat(std.math.inf(f32));
+    var high = -low;
+    for (indices) |index| {
+        const p: @Vector(3, f32) = position(V, &vertices[index]);
+        if (!near(p)) return index;
+        low = @min(low, p);
+        high = @max(high, p);
+    }
+    try divisible(low, high);
+    return null;
+}
+
+fn divisible(low: @Vector(3, f32), high: @Vector(3, f32)) Error!void {
     const extent = @reduce(.Max, high - low);
     try range(extent == 0 or extent >= smallest_extent);
 }
@@ -198,6 +224,14 @@ test spread {
     try spread([3]f32, &.{ .{ 5, 5, 5 }, .{ 5, 5, 5 } });
     try spread([3]f32, &.{ .{ 0, 0, 0 }, .{ 0, 1e-29, 0 } });
     try std.testing.expectError(error.OutOfRange, spread([3]f32, &.{ .{ 0, 0, 0 }, .{ 0, 1e-31, 0 } }));
+}
+
+test firstFarNamed {
+    const vertices = [_][3]f32{ .{ 0, 0, 0 }, @splat(std.math.nan(f32)), .{ 0, 1e-31, 0 }, .{ 5, 0, 0 } };
+    try std.testing.expectEqual(@as(?u32, null), try firstFarNamed([3]f32, &vertices, &.{}));
+    try std.testing.expectEqual(@as(?u32, null), try firstFarNamed([3]f32, &vertices, &.{ 0, 2, 3 }));
+    try std.testing.expectEqual(@as(?u32, 1), try firstFarNamed([3]f32, &vertices, &.{ 0, 2, 1 }));
+    try std.testing.expectError(error.OutOfRange, firstFarNamed([3]f32, &vertices, &.{ 0, 2, 0 }));
 }
 
 test apart {
