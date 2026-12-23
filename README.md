@@ -107,10 +107,11 @@ manifest; the Zig toolchain compiles the C++.
   `comptime` vertex type whose stride the compiler checks.
 - Upstream's preconditions, which upstream only asserts, are checked before
   every call in every build, every index below the count of what it
-  indexes among them. A call that refuses returns `zmeshopt.Error`
-  and pushes a frame onto the caller's `zmeshopt.Failure` naming the call
-  and the reason, a decoder's telling apart a foreign header, truncated
-  bytes and an encoding that does not end where the bytes do.
+  indexes among them. A check reads upstream's asserts from its source and
+  fails for one that nothing here answers for. A call that refuses returns
+  `zmeshopt.Error` and pushes a frame onto the caller's `zmeshopt.Failure`
+  naming the call and the reason, a decoder's telling apart a foreign header,
+  truncated bytes and an encoding that does not end where the bytes do.
 - The decoders take their bytes as `zmeshopt.Encoded`, aegis's mark for
   untrusted input, and each has a fuzz target.
 - Upstream's temporary allocations can go through any `std.mem.Allocator`
@@ -134,10 +135,10 @@ manifest; the Zig toolchain compiles the C++.
 | Other | triangle strips, opacity micromaps, quantization |
 | The raw C surface | `zmeshopt.c` |
 
-Nine functions whose caller shapes Zig 0.16.0 miscompiled on linux and macos
+The functions whose caller shapes Zig 0.16.0 miscompiled on linux and macos
 cross through clang-compiled forwarders, which the idiomatic layer uses on
-every target; calling those nine through `zmeshopt.c` directly bypasses the
-forwarders. On Zig 0.17 one shape is still miscompiled, `analyzeCoverage`'s
+every target; calling one of them through `zmeshopt.c` directly bypasses its
+forwarder. On Zig 0.17 one shape is still miscompiled, `analyzeCoverage`'s
 struct return on aarch64. zmeshopt handles no file format.
 [docs/design.md](docs/design.md) has the forwarders and the tests that hold
 them, the refusals, what upstream does that the binding cannot change, and how
@@ -150,11 +151,13 @@ bay test
 ```
 
 runs the gate: formatting, structure, lint and documentation, the checks in
-`ci/`, a consumer build, and the suite three times, against the C++ under
-Zig's undefined-behaviour sanitizer, without it, and with the scalar kernels.
+`ci/`, a consumer build, and the suite four times, against the C++ under
+Zig's undefined-behaviour sanitizer, without it, with the scalar kernels, and
+in ReleaseFast.
 The suite holds the ABI check with a test for each kind of drift it must
 name, the forwarder canaries, behavioural tests per area that pin values,
-the decoders' fuzz properties, the C smoke test against the installed
+every public function called with arbitrary arguments, the decoders' fuzz
+properties, the C smoke test against the installed
 header, the examples, and the bench, each row once.
 `bay dev bench` times simplification, meshlets, coverage, vertex cache order
 and both decoders against the same upstream work called directly from C.
@@ -166,8 +169,8 @@ and both decoders against the same upstream work called directly from C.
 | **87** | C entry points (`MESHOPTIMIZER_API` and `MESHOPTIMIZER_EXPERIMENTAL` in the header), each with its Zig extern |
 | **2** | of them marked experimental by upstream, bound and labelled |
 | **9** | forwarders in `src/abi_shim.c` for the two caller shapes Zig 0.16.0 miscompiled |
-| **17** | deliberate drifts the ABI guard must name (`src/testing/abi.zig`) |
-| **8** | assertions in the standalone C smoke test |
+| **23** | deliberate drifts the ABI guard must name (`src/testing/abi.zig`) |
+| **8** | checks in the standalone C smoke test |
 | **21** | meshoptimizer translation units `build.zig` compiles |
 <!-- END GENERATED -->
 

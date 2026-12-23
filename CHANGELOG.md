@@ -7,8 +7,79 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 
 ## [Unreleased]
 
+### Security
+
+Each of these is in 0.3.0 and every release before it. Upstream asserts what
+it needs, and where its asserts are compiled out, in ReleaseFast and
+ReleaseSmall, a call that was not refused reads or writes out of bounds. An
+argument from an untrusted mesh reaches them.
+
+- `optimizeMeshlet` and `optimizeMeshletLevel` took more vertices or
+  triangles than a meshlet holds, and wrote past tables on the stack.
+  `computeMeshletBounds` did for triangles.
+- `extractMeshletIndices` took a cluster of more different vertices than a
+  meshlet holds, and wrote past `vertices`.
+- `opacityMapCompact` checked none of `levels`, `offsets` and `omm_indices`,
+  and read or wrote where they said. Entries that shared bytes made it write
+  past `data`.
+- `opacityMapRasterize` never compared the texture's bytes with its width,
+  height, stride and pitch, and read past them.
+- `simplifyWithAttributes`, `simplifyWithUpdate` and `simplifyPoints` never
+  compared the attributes' or the colors' length with their stride and the
+  vertices, and read past them; `simplifyWithUpdate` wrote past them too.
+- `simplify` and its two variants passed on an option bit no option names. One
+  makes upstream write to the vertices, which `simplify` takes as const, and
+  one makes it return indices past them.
+- `generateVertexRemapMulti`, `filterIndexBufferMulti` and
+  `generateShadowIndexBufferMulti` took streams as bare pointers, which
+  nothing could check.
+- `spatialClusterPoints` with a `cluster_size` of 0 divided by it.
+- `stripify` and `unstripify` took an output that is their input, and wrote
+  over the indices they had yet to read.
+
 ### Breaking
 
+- Every precondition upstream's public functions assert is refused before the
+  call, in every build. New among them, as `error.OutOfRange`: a target of
+  more indices or points than there are, an error bound, a weight, a target
+  edge or an attribute weight that is negative or not a number, a cache or a
+  warp smaller than a triangle, a partition of nothing, a texture side of 0 or
+  past upstream's limit, a subdivision level past the last, an index whose
+  vertex a remap table leaves out, and an options mask with a bit set that no
+  option names.
+- Every call that computes with positions refuses one that is not finite or is
+  past `1e18`, and a mesh whose extent is below `1e-30` and not 0. The new
+  `Reason` `value_out_of_range` names the vertex in `at`. Upstream converted
+  the result to an integer, which C++ leaves undefined for a float no integer
+  holds. `opacityMapMeasure` and `opacityMapRasterize` refuse a UV past
+  `2^28` texels, and `encodeFilterExp` a value that is not finite or that its
+  bit count has no exponent for.
+- `decodeFilterOct` and `decodeFilterColor` take a `*Failure` and return
+  `Error!void`. They refuse an element upstream divides by zero for: three
+  components of 0, and an alpha of 0. No encoder writes either, and a target
+  without SIMD kernels converted the infinite result to an integer.
+- A cluster of no indices is refused by `partitionClusters` and
+  `partitionClustersBySharing`, and an entry past `vertices` by
+  `remapVertexBuffer`, however long its destination.
+- `simplifyPoints`, `opacityMapEntrySize` and `computePositionExponent` can
+  refuse: each takes a `*Failure` last and returns an error union.
+- `Stream` is a type of the idiomatic layer's own: the pointer `Stream.data`
+  is `bytes`, a slice, and `Stream.of` makes one of a slice of anything.
+  `c.remap.Stream` is upstream's, as before, and is what
+  `c.remap.meshopt_generateVertexRemapMulti`,
+  `c.remap.meshopt_generateShadowIndexBufferMulti` and
+  `c.remap.meshopt_filterIndexBufferMulti` take.
+- `Error` gains `Overlap`, `Reason` gains `overlap`, and `Call` gains
+  `simplify_points`, `opacity_map_entry_size`, `compute_position_exponent`,
+  `decode_filter_oct` and `decode_filter_color`.
+- A `bits` or a `key_bytes` below its range is `error.OutOfRange`, as one
+  above it is, and no longer `error.BufferTooSmall`.
+- A vertex or an element type of no bytes is a compile error for the vertex
+  codec and the exponential filter.
+- Requires Zig 0.17.1, and aegis 0.5.1, whose types `zmeshopt.Failure` and
+  `zmeshopt.Encoded` are.
+- meshoptimizer is a dependency pinned by commit and hash rather than a copy
+  in `libs/`. It is fetched with the package.
 - The build options are gone, and with them `zmeshopt.options`: `shared`,
   `simd` and `sanitize_c`. The library is static, with upstream's SIMD
   kernels, and no option a consumer's build turns can change it.
@@ -34,10 +105,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 - meshoptimizer 1.3, from 1.2. The index filters, the opacity micromap
   functions, `generateTangents` and `computePositionExponent` are no longer
   experimental upstream.
-- meshoptimizer is a dependency pinned by commit and hash rather than a copy
-  in `libs/`. It is fetched with the package.
-- Requires Zig 0.17.1, and aegis 0.5.1, whose types `zmeshopt.Failure` and
-  `zmeshopt.Encoded` are.
+
+### Fixed
+
+- The C++ is compiled with `-std=c++20`, the first standard to define the left
+  shift of a negative number that upstream's SSE quaternion decoder makes. It
+  was `-std=c++11`.
+- `unstripifyBound` of fewer indices than a triangle has is 0. It wrapped.
 
 ## [0.3.0] - 2026-10-25
 

@@ -72,7 +72,7 @@ upstream's `src/` and installs its one public header.
 
 ## What upstream does, and what zmeshopt does about it
 
-**Two exported functions are not in the header, and are not bound.**
+**Exported functions that are not in the header are not bound.**
 `meshopt_simplifyEdge` (`src/simplifier.cpp`) and
 `meshopt_optimizeVertexCacheTable` (`src/vcacheoptimizer.cpp`) have
 external linkage and no declaration in `meshoptimizer.h`; the second takes a
@@ -95,9 +95,12 @@ marker in its doc comment.
 
 **Upstream asserts its preconditions, and its asserts compile out.** A
 short destination or a count that is not whole triangles is an `assert` in
-upstream's C++, gone in a release build, where the call then writes past the
-buffer. zmeshopt checks each precondition before the call, in every build;
-see [Refusals](#refusals).
+upstream's C++. The library is built in the mode the consumer asks for, and
+the asserts are in it in Debug and ReleaseSafe and gone in ReleaseFast and
+ReleaseSmall, where the call then writes past the buffer. A test in
+`src/testing/canary.zig` measures that in the mode it is built in, by calling
+upstream with a count its first assert refuses. zmeshopt checks each
+precondition before the call, in every build; see [Refusals](#refusals).
 
 **Three settings are process-wide.** Upstream holds them in globals, so
 setting one changes every later call in every thread, and none may be set
@@ -127,8 +130,8 @@ does, and `-3` for an encoding that does not end where the bytes do
 
 Every call that can refuse takes a `*zmeshopt.Failure` as its last argument
 and returns `zmeshopt.Error`, one set for the whole layer: `NotTriangles`,
-`BufferTooSmall`, `LengthMismatch` and `OutOfRange` from the boundary's
-checks, and `Malformed` for encoded bytes upstream would not decode. A
+`BufferTooSmall`, `LengthMismatch`, `OutOfRange` and `Overlap` from the
+boundary's checks, and `Malformed` for encoded bytes upstream would not decode. A
 refusal pushes one `zmeshopt.Frame`, the call (`Call`, upstream's entry point
 in snake case) and the reason (`Reason`), so the caller learns which call
 refused and why. `Failure` is aegis's `err.Context`, which keeps four frames
@@ -143,6 +146,57 @@ in one pass and looks for the position only when it refuses; the bench's
 `vertex_cache_zig` and `vertex_cache_raw` rows are the same call with and
 without it. A remap table's unused entries (`~0`) map nowhere and are
 skipped.
+
+**Every assert upstream makes has an answer on record.** `ci/asserts.zig`
+reads the asserts of upstream's public functions from the pinned source and
+holds each to a row: the test that sees the call refused, or the check or the
+type that keeps it from happening. An assert with no row fails the gate, so an
+upgrade that brings one is met before it ships; so does a row whose assert is
+gone, a row whose test or declaration does not exist, and a line or a function
+the reading cannot place. It reads public functions alone. What a private one
+asserts follows from them, and is run rather than read: the property below
+calls every public function with upstream's asserts compiled in.
+
+**Some refusals are wider than upstream's asserts.** An options mask is
+refused with any bit set that no option names, since upstream reads one of
+them as leave to write to the vertices and another to mark the indices it
+returns, and asserts against the first alone. `opacityMapCompact` asks that
+`data` hold the sum of its entries' sizes: upstream writes each entry behind
+those it kept before it knows whether to keep it, so entries that share bytes
+run past the end with every assert satisfied. And an output that shares any
+byte with the indices of a strip is refused, where upstream asserts that they
+do not start at one place.
+
+**A position is refused where upstream's arithmetic would overflow.** Upstream
+scales a mesh into a grid and converts the result to an integer, which C++
+leaves undefined for a float no integer holds: a coordinate that is not
+finite, or one so far out that a difference squared is not. Upstream clamps
+what comes out, so nothing is read out of bounds, and nothing is right either.
+Each call that computes with positions refuses a coordinate past `1e18` and a
+mesh whose extent is below `1e-30` and not 0, naming the vertex. The two that
+take one cluster of a mesh read that cluster's vertices alone, so that a mesh
+of many clusters is not read once for each.
+
+The limit is this package's, not upstream's, which states none. The largest
+sum upstream makes of coordinates and then relies on is the squared distance of
+two points (`clusterizer.cpp:345`): at `1e18` it is at most
+`3 * (2 * 1e18)^2 = 1.2e37`, and a float ends at `3.4e38`. That holds to
+`5.3e18`, and the limit is the power of ten below. A coordinate of exactly
+`1e18` or `-1e18` is taken, and a test makes every such call with one; the next
+float past it is refused. A triangle's area (`clusterizer.cpp:226`) takes the
+fourth power of an edge and overflows from an edge of about `4e9` on. Upstream
+then takes the triangle to face no way (`:227`), so on a mesh that large the
+calls that weigh by area give a valid order or cluster and a poor one: scale
+the mesh down first.
+
+The octahedral and the color filter divide by what an element holds, and an
+element of zeros from a hostile stream makes that infinite. The vector kernels
+have an answer for it and the scalar ones, which a target without them runs,
+have none in C++. `decodeFilterOct` and `decodeFilterColor` refuse the element
+on every target, so that all of them take the same streams.
+
+A stream of the multi-stream calls is a slice with a key size and a stride, so
+each can be held to the vertices it must have; upstream takes a pointer.
 
 The decoders take their bytes as `zmeshopt.Encoded`, aegis's mark for input
 from outside the program, so a parser of untrusted bytes is visible in its
@@ -189,18 +243,21 @@ header (`meshoptimizer_h`, on the test module only), and the check walks
   fields swapped are caught though every offset holds;
 - every scalar's size, alignment, signedness and kind, an enum or mask by
   its backing integer;
-- every function's arity and signature, callbacks signature-deep;
+- every function's arity and signature, callbacks signature-deep, and each
+  pointer by what it points to and whether that may be written;
 - every enumerator and every mask bit rebuilt from the type's
   `upstream_prefix` and the PascalCased field name, and compared by value;
 - `src/shim.zig` against the forwarders' prototypes, both ways.
 
 The sweep runs both ways: a function the header declares that no extern
-binds fails the build, so binding every function is a build property. Floors
+binds fails the build, and so does an enumerator no type names, so binding
+every function and every option is a build property. Floors
 on the counts keep a sweep that matched nothing from passing. Every
 comparison returns what drifted rather than stopping the build, so the
 check's own vigilance is proved by tests that hand it one drift each (fields
-swapped, a callback parameter widened, a parameter dropped or widened, an
-enumerator renumbered, an enum narrowed, mask bits exchanged or renamed, a
+swapped, a callback parameter widened, a parameter dropped or widened, a
+pointer to another type or to what the other side does not write, an
+enumerator renumbered or gained, an enum narrowed, mask bits exchanged or renamed, a
 header field added, retyped signed or retyped int, a header function no
 extern binds or one deleted, a helper named like an export, a shim extern
 widened, a forwarder no extern binds) and require it to name the drift. They
@@ -219,13 +276,13 @@ x86_64-linux under both backends and on aarch64-macos under LLVM. Windows
 measured exact throughout: its interface returns that struct through a
 hidden pointer.
 
-So the functions with those shapes (eight with a late float, and
-`meshopt_analyzeCoverage`) cross through `src/abi_shim.c`: forwarders
+So the functions with those shapes (`meshopt_analyzeCoverage`, and every one
+with a late float) cross through `src/abi_shim.c`: forwarders
 compiled by clang that take the floats first and return the struct through
 an out-parameter, then call upstream. The idiomatic layer calls them on every
 backend, so there is one path, tested everywhere. The raw externs stay under
 `zmeshopt.c` for a caller who wants the C contract verbatim, and calling
-those nine through it reproduces the miscompile where it exists;
+one of these through it reproduces the miscompile where it exists;
 `ci/coverage.zig` names each as rerouted.
 
 `src/testing/canary.zig` holds the seam. Its shim canaries pass known values
@@ -258,7 +315,7 @@ version measured here. Zig's own `test/c_abi/main.zig` opens
 The shapes the shim itself uses (a leading float, an out-parameter) give the
 classifier nothing to get wrong. The aarch64 struct return keeps
 `analyzeCoverage` rerouted until the classifier handles array fields there.
-The eight late-float forwarders have no measured pair left to work around, so
+The late-float forwarders have no measured pair left to work around, so
 they can be retired, in a change of their own.
 
 ## Binding conventions
@@ -337,8 +394,9 @@ gate runs every row once; timings are evidence, never a correctness gate.
 gated rules, the documentation regions, test imports, package paths, the
 version and the changelog, a fuzz target for every parser of untrusted
 input, the checks in `ci/`, a consumer build with fetching off, then the
-suite three times, against the C++ under Zig's undefined-behaviour
-sanitizer, without it, and with the scalar kernels under the sanitizer:
+suite four times, against the C++ under Zig's undefined-behaviour
+sanitizer, without it, with the scalar kernels under the sanitizer, and in
+ReleaseFast, where upstream's asserts are gone:
 
 - the ABI check and its drift proofs, and the canaries;
 - behavioural tests per area that pin values (cache statistics,
@@ -346,6 +404,12 @@ sanitizer, without it, and with the scalar kernels under the sanitizer:
   returned; index codec round trips compare triangles rotation-normalized,
   since the codec may rotate a triangle's corners;
 - refusal tests that pin the error, and for the codecs the frame;
+- the property in `src/testing/arguments.zig`: every public function, called
+  with arguments of which any may be wrong, answers with no frame or refuses
+  with one. Each slice it is given ends at a page no access may touch and
+  begins after guard bytes, so a read or a write past either end is seen in
+  ReleaseFast as much as in Debug, where upstream's asserts see the rest. A
+  public function it does not call fails the build;
 - the fuzz properties in `src/testing/fuzz.zig`, one per decoder and codec
   version reader: whatever bytes arrive and whatever counts are asked for, a
   decoder decodes with no frame or refuses with one, and guard words after
