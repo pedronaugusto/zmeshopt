@@ -128,6 +128,28 @@ pub fn firstFarNamed(comptime V: type, vertices: []const V, indices: []const u32
     return null;
 }
 
+/// `firstFarNamed` where upstream divides by the extent of the triangles'
+/// centroids, which can be far smaller than that of their vertices: it is
+/// taken of the centroids upstream computes, to the last bit.
+pub fn firstFarOfTriangles(comptime V: type, vertices: []const V, indices: []const u32) Error!?u32 {
+    if (indices.len == 0) return null;
+    var low: @Vector(3, f32) = @splat(std.math.inf(f32));
+    var high = -low;
+    var at: usize = 0;
+    while (at < indices.len) : (at += 3) {
+        var corners: [3]@Vector(3, f32) = undefined;
+        for (&corners, indices[at..][0..3]) |*corner, index| {
+            corner.* = position(V, &vertices[index]);
+            if (!near(corner.*)) return index;
+        }
+        const centroid = (corners[0] + corners[1] + corners[2]) / @as(@Vector(3, f32), @splat(3));
+        low = @min(low, centroid);
+        high = @max(high, centroid);
+    }
+    try divisible(low, high);
+    return null;
+}
+
 fn divisible(low: @Vector(3, f32), high: @Vector(3, f32)) Error!void {
     const extent = @reduce(.Max, high - low);
     try range(extent == 0 or extent >= smallest_extent);
@@ -232,6 +254,16 @@ test firstFarNamed {
     try std.testing.expectEqual(@as(?u32, null), try firstFarNamed([3]f32, &vertices, &.{ 0, 2, 3 }));
     try std.testing.expectEqual(@as(?u32, 1), try firstFarNamed([3]f32, &vertices, &.{ 0, 2, 1 }));
     try std.testing.expectError(error.OutOfRange, firstFarNamed([3]f32, &vertices, &.{ 0, 2, 0 }));
+}
+
+test firstFarOfTriangles {
+    const vertices = [_][3]f32{ .{ 1.1e-30, 0, 0 }, .{ 2.3e-30, 0, 0 }, .{ 3.7e-30, 0, 0 }, @splat(std.math.nan(f32)), .{ 9, 0, 0 } };
+    try std.testing.expectEqual(@as(?u32, null), try firstFarOfTriangles([3]f32, &vertices, &.{}));
+    // One centroid has no extent, and two orders of one triangle may have two.
+    try std.testing.expectEqual(@as(?u32, null), try firstFarOfTriangles([3]f32, &vertices, &.{ 0, 1, 2 }));
+    try std.testing.expectError(error.OutOfRange, firstFarOfTriangles([3]f32, &vertices, &.{ 0, 1, 2, 0, 2, 1, 1, 0, 2, 1, 2, 0, 2, 0, 1, 2, 1, 0 }));
+    try std.testing.expectEqual(@as(?u32, null), try firstFarOfTriangles([3]f32, &vertices, &.{ 0, 1, 2, 0, 2, 4 }));
+    try std.testing.expectEqual(@as(?u32, 3), try firstFarOfTriangles([3]f32, &vertices, &.{ 0, 1, 2, 0, 3, 4 }));
 }
 
 test apart {

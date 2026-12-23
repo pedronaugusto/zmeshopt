@@ -25,7 +25,7 @@ pub fn spatialSortTriangles(comptime V: type, destination: []u32, indices: []con
     try failure_.held(failure, .spatial_sort_triangles, check.triangles(indices.len));
     try failure_.held(failure, .spatial_sort_triangles, check.room(destination.len, indices.len));
     try failure_.bounded(failure, .spatial_sort_triangles, indices, vertices.len);
-    try failure_.placedNamed(failure, .spatial_sort_triangles, V, vertices, indices);
+    try failure_.placedTriangles(failure, .spatial_sort_triangles, V, vertices, indices);
     c.meshopt_spatialSortTriangles(destination.ptr, indices.ptr, indices.len, contract.floatPtr(V, vertices), vertices.len, @sizeOf(V));
 }
 
@@ -70,6 +70,22 @@ test spatialSortTriangles {
         try std.testing.expectEqual(first + 1, sorted[t * 3 + 1]);
         try std.testing.expectEqual(first + 2, sorted[t * 3 + 2]);
     }
+}
+
+test "triangles are refused by the extent of their centroids, which upstream divides by" {
+    var failure: failure_.Failure = .{};
+    // The six orders of one triangle. Its vertices are 2.6e-30 apart; its
+    // centroids differ by their rounding, 3.8e-37.
+    const vertices = [_][3]f32{ .{ 1.1e-30, 0, 0 }, .{ 2.3e-30, 0, 0 }, .{ 3.7e-30, 0, 0 } };
+    const orders = [_]u32{ 0, 1, 2, 0, 2, 1, 1, 0, 2, 1, 2, 0, 2, 0, 1, 2, 1, 0 };
+    var sorted: [orders.len]u32 = undefined;
+    try std.testing.expectError(error.OutOfRange, spatialSortTriangles([3]f32, &sorted, &orders, &vertices, &failure));
+    try std.testing.expectEqualSlices(failure_.Frame, &.{.{ .call = .spatial_sort_triangles, .reason = .out_of_range }}, failure.frames());
+    // One triangle has one centroid, however small it is.
+    failure = .{};
+    const small = [_][3]f32{ .{ 0, 0, 0 }, .{ 1e-37, 0, 0 }, .{ 0, 1e-37, 0 } };
+    try spatialSortTriangles([3]f32, sorted[0..3], &.{ 0, 1, 2 }, &small, &failure);
+    try std.testing.expectEqualSlices(u32, &.{ 0, 1, 2 }, sorted[0..3]);
 }
 
 test spatialClusterPoints {

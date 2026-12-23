@@ -74,7 +74,7 @@ fn library(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.O
     // macro exists to drop them.
     lib.root_module.addCMacro("MESHOPTIMIZER_NO_WRAPPERS", "");
     if (!variant.simd) lib.root_module.addCMacro("MESHOPTIMIZER_NO_SIMD", "");
-    lib.root_module.addCSourceFiles(.{ .root = upstream.path("src"), .files = &meshopt_sources, .flags = cxxFlags(target) });
+    lib.root_module.addCSourceFiles(.{ .root = upstream.path("src"), .files = &meshopt_sources, .flags = cxxFlags(b, target, variant) });
     // For the forwarders; upstream's own units include the header relatively.
     lib.root_module.addIncludePath(upstream.path("src"));
     lib.root_module.addCSourceFile(.{ .file = b.path("src/abi_shim.c"), .flags = &.{"-std=c99"} });
@@ -89,8 +89,12 @@ fn library(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.O
 /// assume exceptions, so that ABI keeps the defaults. C++20 is the first
 /// standard that defines a left shift of a negative number, which the
 /// quaternion filter's SSE decoder makes of the bytes it is given.
-fn cxxFlags(target: std.Build.ResolvedTarget) []const []const u8 {
-    return if (target.result.abi == .msvc) &.{"-std=c++20"} else &.{ "-std=c++20", "-fno-exceptions", "-fno-rtti" };
+fn cxxFlags(b: *std.Build, target: std.Build.ResolvedTarget, variant: Variant) []const []const u8 {
+    const base: []const []const u8 = if (target.result.abi == .msvc) &.{"-std=c++20"} else &.{ "-std=c++20", "-fno-exceptions", "-fno-rtti" };
+    // A float converted to an integer that does not hold it is undefined, and
+    // Clang's `undefined` group leaves that check out.
+    const sanitized: []const []const u8 = if (variant.sanitize == .full) &.{"-fsanitize=float-cast-overflow"} else &.{};
+    return std.mem.concat(b.allocator, []const u8, &.{ base, sanitized }) catch @panic("OOM");
 }
 
 /// What `src/` imports: aegis, and `zmeshopt_options`, which carries

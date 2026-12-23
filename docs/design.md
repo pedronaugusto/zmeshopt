@@ -172,8 +172,8 @@ scales a mesh into a grid and converts the result to an integer, which C++
 leaves undefined for a float no integer holds: a coordinate that is not
 finite, or one so far out that a difference squared is not. Upstream clamps
 what comes out, so nothing is read out of bounds, and nothing is right either.
-Each call that computes with positions refuses a coordinate past `1e18` and a
-mesh whose extent is below `1e-30` and not 0, naming the vertex. Where upstream
+Each call that computes with positions refuses a coordinate past `1e18`, naming
+the vertex, and a mesh whose extent is below `1e-30` and not 0. Where upstream
 reads only the vertices the indices name, so does the check, one read for each
 index, and the extent is theirs: the three meshlet builders, the simplifiers
 with `sparse`, `partitionClusters`, `spatialSortTriangles` and the bounds of
@@ -181,6 +181,14 @@ one cluster. A program that makes such a call for each cluster of a mesh
 does not read the mesh once for each, and a vertex no index names, whatever is
 in it, refuses nothing. The other calls compute with every vertex, named or
 not.
+
+`spatialSortTriangles` is held to the extent of the triangles' centroids and
+not of their vertices, since upstream sorts the centroids and divides by that
+(`spatialorder.cpp:52`): the six orders of one triangle have centroids that
+differ by their rounding alone. The check computes each centroid as upstream
+does. The sanitized tests compile the C++ with `float-cast-overflow` besides,
+which Clang leaves out of its undefined-behaviour checks, so a conversion of a
+float that no integer holds stops them.
 
 The limit is this package's, not upstream's, which states none. The largest
 sum upstream makes of coordinates and then relies on is the squared distance of

@@ -132,6 +132,15 @@ fn expectPlaced(v: *[3]P, reason: ?@FieldType(zmeshopt.Frame, "reason"), at: u64
             try std.testing.expectEqual(t.at, t.failure.frames()[0].at);
             t.failure = .{};
         }
+
+        /// `ends` for a call that does not divide by the extent of the
+        /// vertices, which answers however near they are to each other.
+        fn endsAnySize(t: *@This(), result: anytype) !void {
+            if (t.want != .out_of_range) return t.ends(result);
+            t.calls += 1;
+            _ = try result;
+            try std.testing.expectEqual(@as(usize, 0), t.failure.frames().len);
+        }
     };
     var t: Tests = .{ .want = reason, .at = at };
     const f = &t.failure;
@@ -151,7 +160,7 @@ fn expectPlaced(v: *[3]P, reason: ?@FieldType(zmeshopt.Frame, "reason"), at: u64
     try t.ends(zmeshopt.simplifyPrune(P, &r.words, corners, v, 0, f));
     try t.ends(zmeshopt.simplifyPoints(P, r.words[0..2], v, null, 0, f));
     try t.ends(zmeshopt.spatialSortRemap(P, r.words[0..3], v, f));
-    try t.ends(zmeshopt.spatialSortTriangles(P, &r.words, corners, v, f));
+    try t.endsAnySize(zmeshopt.spatialSortTriangles(P, &r.words, corners, v, f));
     try t.ends(zmeshopt.spatialClusterPoints(P, r.words[0..3], v, 1, f));
     try t.ends(zmeshopt.generateTangents(P, P, Uv, &r.tangents, corners, v, v, &r.uvs, .{}, f));
     try t.ends(zmeshopt.generateNormals(P, &r.corners, corners, v, .{ .crease_angle = 1 }, f));
@@ -189,7 +198,8 @@ test "a mesh too small to divide by is refused by every call that would" {
 
 /// Makes every call where upstream reads only the vertices the indices name,
 /// on one triangle of a mesh of 4,096 where every other vertex is `rest`, and
-/// expects `reason` and `at`, or no refusal where `reason` is null.
+/// expects `reason` and `at`, or no refusal where `reason` is null. A part too
+/// small to divide by, `.out_of_range`, is refused by those alone that do.
 fn expectNamed(rest: P, named: [3]P, reason: ?@FieldType(zmeshopt.Frame, "reason"), at: u64) !void {
     var v: [4096]P = @splat(rest);
     const corners: []const u32 = &.{ 9, 2048, 4000, 4000, 2048, 9 };
@@ -216,7 +226,8 @@ fn expectNamed(rest: P, named: [3]P, reason: ?@FieldType(zmeshopt.Frame, "reason
             else => comptime unreachable,
         };
         try std.testing.expect(check.positions_read - before <= corners.len);
-        if (reason) |want| {
+        const any_size = reason == .out_of_range and which == 4;
+        if (if (any_size) null else reason) |want| {
             try std.testing.expectError(error.OutOfRange, result);
             try std.testing.expectEqual(want, failure.frames()[0].reason);
             try std.testing.expectEqual(at, failure.frames()[0].at);

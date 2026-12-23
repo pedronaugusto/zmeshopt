@@ -180,6 +180,12 @@ pub fn placedNamed(failure: *Failure, call: Call, comptime V: type, vertices: []
     if (try held(failure, call, check.firstFarNamed(V, vertices, indices))) |at| return refuseValue(failure, call, at);
 }
 
+/// `placedNamed` where upstream divides by the extent of the centroids of the
+/// triangles `indices` make, a whole number of them.
+pub fn placedTriangles(failure: *Failure, call: Call, comptime V: type, vertices: []const V, indices: []const u32) check.Error!void {
+    if (try held(failure, call, check.firstFarOfTriangles(V, vertices, indices))) |at| return refuseValue(failure, call, at);
+}
+
 /// `placedNamed` where upstream divides by no extent.
 pub fn placedAt(failure: *Failure, call: Call, comptime V: type, vertices: []const V, indices: []const u32) error{OutOfRange}!void {
     for (indices) |index| if (!check.near(check.position(V, &vertices[index]))) return refuseValue(failure, call, index);
@@ -263,7 +269,7 @@ test "every frame a call pushes names that call" {
                 const name = line[std.mem.findScalar(u8, line, ' ').? + 1 ..];
                 function = if (std.mem.startsWith(u8, line, "pub fn ")) name["fn ".len..std.mem.findScalar(u8, name, '(').?] else "";
             }
-            inline for (.{ "held", "refuse", "refuseAt", "refuseValue", "decoded", "bounded", "boundedRemap", "placed", "placedAt" }) |pusher| {
+            inline for (.{ "held", "refuse", "refuseAt", "refuseValue", "decoded", "bounded", "boundedRemap", "placed", "placedNamed", "placedTriangles", "placedAt" }) |pusher| {
                 const marker = "failure_." ++ pusher ++ "(failure, .";
                 var rest: []const u8 = line;
                 while (std.mem.find(u8, rest, marker)) |at| {
