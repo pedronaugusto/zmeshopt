@@ -40,6 +40,7 @@ pub fn analyzeOverdraw(comptime V: type, indices: []const u32, vertices: []const
     contract.checkVertex(V, 3);
     try failure_.held(failure, .analyze_overdraw, check.triangles(indices.len));
     try failure_.bounded(failure, .analyze_overdraw, indices, vertices.len);
+    try failure_.placed(failure, .analyze_overdraw, V, vertices);
     return c.meshopt_analyzeOverdraw(indices.ptr, indices.len, contract.floatPtr(V, vertices), vertices.len, @sizeOf(V));
 }
 
@@ -51,6 +52,7 @@ pub fn analyzeCoverage(comptime V: type, indices: []const u32, vertices: []const
     // Out-parameter crossing via src/abi_shim.c: the all-float by-value
     // return is a measured self-hosted-backend miscompile (src/shim.zig).
     try failure_.bounded(failure, .analyze_coverage, indices, vertices.len);
+    try failure_.placed(failure, .analyze_coverage, V, vertices);
     var stats: CoverageStatistics = undefined;
     shim.zmeshopt_shim_analyzeCoverage(&stats, indices.ptr, indices.len, contract.floatPtr(V, vertices), vertices.len, @sizeOf(V));
     return stats;

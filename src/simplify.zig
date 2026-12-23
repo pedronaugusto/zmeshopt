@@ -86,6 +86,7 @@ pub fn simplify(comptime V: type, destination: []u32, indices: []const u32, vert
     try failure_.held(failure, .simplify, checkMesh(indices, target_index_count, target_error, options));
     try failure_.held(failure, .simplify, check.room(destination.len, indices.len));
     try failure_.bounded(failure, .simplify, indices, vertices.len);
+    try failure_.placed(failure, .simplify, V, vertices);
     var err: f32 = 0;
     const n = shim.zmeshopt_shim_simplify(target_error, destination.ptr, indices.ptr, indices.len, contract.floatPtr(V, vertices), vertices.len, @sizeOf(V), target_index_count, options, &err);
     return .{ .indices = destination[0..n], .err = err };
@@ -99,6 +100,7 @@ pub fn simplifyWithAttributes(comptime V: type, destination: []u32, indices: []c
     try failure_.held(failure, .simplify_with_attributes, check.room(destination.len, indices.len));
     try failure_.held(failure, .simplify_with_attributes, checkAttributes(attributes, vertices.len));
     try failure_.bounded(failure, .simplify_with_attributes, indices, vertices.len);
+    try failure_.placed(failure, .simplify_with_attributes, V, vertices);
     var err: f32 = 0;
     const n = shim.zmeshopt_shim_simplifyWithAttributes(
         target_error,
@@ -128,6 +130,7 @@ pub fn simplifyWithUpdate(comptime V: type, indices: []u32, vertices: []V, attri
     try failure_.held(failure, .simplify_with_update, checkMesh(indices, target_index_count, target_error, options));
     try failure_.held(failure, .simplify_with_update, checkAttributes(attributes, vertices.len));
     try failure_.bounded(failure, .simplify_with_update, indices, vertices.len);
+    try failure_.placed(failure, .simplify_with_update, V, vertices);
     var err: f32 = 0;
     const n = shim.zmeshopt_shim_simplifyWithUpdate(
         target_error,
@@ -156,6 +159,7 @@ pub fn simplifySloppy(comptime V: type, destination: []u32, indices: []const u32
     try failure_.held(failure, .simplify_sloppy, checkMesh(indices, target_index_count, target_error, .{}));
     try failure_.held(failure, .simplify_sloppy, check.room(destination.len, indices.len));
     try failure_.bounded(failure, .simplify_sloppy, indices, vertices.len);
+    try failure_.placed(failure, .simplify_sloppy, V, vertices);
     var err: f32 = 0;
     const n = shim.zmeshopt_shim_simplifySloppy(target_error, destination.ptr, indices.ptr, indices.len, contract.floatPtr(V, vertices), vertices.len, @sizeOf(V), try failure_.held(failure, .simplify_sloppy, lockPtr(vertex_lock, vertices.len)), target_index_count, &err);
     return .{ .indices = destination[0..n], .err = err };
@@ -168,6 +172,7 @@ pub fn simplifyPrune(comptime V: type, destination: []u32, indices: []const u32,
     try failure_.held(failure, .simplify_prune, checkMesh(indices, 0, target_error, .{}));
     try failure_.held(failure, .simplify_prune, check.room(destination.len, indices.len));
     try failure_.bounded(failure, .simplify_prune, indices, vertices.len);
+    try failure_.placed(failure, .simplify_prune, V, vertices);
     const n = c.meshopt_simplifyPrune(destination.ptr, indices.ptr, indices.len, contract.floatPtr(V, vertices), vertices.len, @sizeOf(V), target_error);
     return destination[0..n];
 }

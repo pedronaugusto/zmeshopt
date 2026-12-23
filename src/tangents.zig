@@ -23,6 +23,7 @@ pub fn generateTangents(comptime P: type, comptime N: type, comptime U: type, re
     try failure_.held(failure, .generate_tangents, check.same(normals.len, positions.len));
     try failure_.held(failure, .generate_tangents, check.same(uvs.len, positions.len));
     if (indices) |ix| try failure_.bounded(failure, .generate_tangents, ix, positions.len);
+    try failure_.placed(failure, .generate_tangents, P, positions);
     const index_count = if (indices) |ix| ix.len else positions.len;
     // tangentspace.cpp asserts the count either way, so unindexed input
     // has to be whole triangles too.

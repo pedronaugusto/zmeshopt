@@ -25,6 +25,7 @@ pub const NormalOptions = struct {
 pub fn generateNormals(comptime P: type, result: [][3]f32, indices: ?[]const u32, positions: []const P, options: NormalOptions, failure: *failure_.Failure) failure_.Error!void {
     contract.checkVertex(P, 3);
     if (indices) |ix| try failure_.bounded(failure, .generate_normals, ix, positions.len);
+    try failure_.placed(failure, .generate_normals, P, positions);
     const index_count = if (indices) |ix| ix.len else positions.len;
     try failure_.held(failure, .generate_normals, check.triangles(index_count));
     try failure_.held(failure, .generate_normals, check.room(result.len, index_count));

@@ -40,6 +40,7 @@ fn checkMesh(comptime P: type, name: failure_.Call, indices: []const u32, positi
     contract.checkVertex(P, 3);
     try failure_.held(failure, name, check.triangles(indices.len));
     try failure_.bounded(failure, name, indices, positions.len);
+    try failure_.placed(failure, name, P, positions);
 }
 
 fn call(comptime P: type, destination: ?[*]f32, capacity: usize, indices: []const u32, positions: []const P, resolution: Resolution, options: RemeshOptions) usize {
