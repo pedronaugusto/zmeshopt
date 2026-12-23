@@ -21,7 +21,10 @@ pub const Call = enum {
     build_meshlets_spatial,
     compute_cluster_bounds,
     compute_meshlet_bounds,
+    compute_position_exponent,
     compute_sphere_bounds,
+    decode_filter_color,
+    decode_filter_oct,
     decode_index_buffer,
     decode_index_sequence,
     decode_meshlet,
@@ -52,6 +55,7 @@ pub const Call = enum {
     generate_vertex_remap_custom,
     generate_vertex_remap_multi,
     opacity_map_compact,
+    opacity_map_entry_size,
     opacity_map_measure,
     opacity_map_rasterize,
     optimize_meshlet,
@@ -69,6 +73,7 @@ pub const Call = enum {
     remesh,
     remesh_bound,
     simplify,
+    simplify_points,
     simplify_prune,
     simplify_sloppy,
     simplify_with_attributes,
@@ -89,6 +94,8 @@ pub const Reason = enum {
     buffer_too_small,
     length_mismatch,
     out_of_range,
+    /// The destination shares bytes with the input.
+    overlap,
     /// Upstream's -1: a header that is not this codec's, or a version newer
     /// than this decoder reads.
     header,
@@ -96,9 +103,12 @@ pub const Reason = enum {
     truncated,
     /// Upstream's -3: the encoding does not end where the bytes do.
     mismatched_end,
-    /// An index at or past the count of what it indexes; `at` is its
-    /// position. Upstream reads or writes there and only asserts.
+    /// An index or an offset at or past the end of what it reaches; `at` is
+    /// its position. Upstream reads or writes there and only asserts.
     index_out_of_range,
+    /// A coordinate or a value that is not finite, or is past what upstream's
+    /// arithmetic holds; `at` is its vertex, or its own position.
+    value_out_of_range,
 };
 
 /// One refusal.
@@ -106,8 +116,8 @@ pub const Frame = struct {
     pub const aegis_public_frame = true;
     call: Call,
     reason: Reason,
-    /// For `index_out_of_range`, the position of the first index past the
-    /// count; 0 for every other reason.
+    /// For `index_out_of_range` and `value_out_of_range`, the position of the
+    /// first one; 0 for every other reason.
     at: u64 = 0,
 };
 
@@ -137,6 +147,7 @@ pub fn refuse(failure: *Failure, call: Call, e: check.Error) check.Error {
         error.BufferTooSmall => .buffer_too_small,
         error.LengthMismatch => .length_mismatch,
         error.OutOfRange => .out_of_range,
+        error.Overlap => .overlap,
     } });
     return e;
 }
@@ -144,14 +155,34 @@ pub fn refuse(failure: *Failure, call: Call, e: check.Error) check.Error {
 /// Refuses `indices` unless each is below `count`, with a frame naming
 /// `call` and the first that is not.
 pub fn bounded(failure: *Failure, call: Call, indices: anytype, count: usize) error{OutOfRange}!void {
-    const at = check.firstPast(indices, count) orelse return;
-    failure.push(.{ .call = call, .reason = .index_out_of_range, .at = at });
-    return error.OutOfRange;
+    return refuseAt(failure, call, check.firstPast(indices, count) orelse return);
 }
 
 /// `bounded` for a remap table, whose unused entries (`~0`) map nowhere.
 pub fn boundedRemap(failure: *Failure, call: Call, remap: []const u32, count: usize) error{OutOfRange}!void {
-    const at = check.firstRemapPast(remap, count) orelse return;
+    return refuseAt(failure, call, check.firstRemapPast(remap, count) orelse return);
+}
+
+/// Refuses `vertices` unless upstream can compute with their positions, with
+/// a frame naming `call` and the first vertex it cannot.
+pub fn placed(failure: *Failure, call: Call, comptime V: type, vertices: []const V) check.Error!void {
+    if (check.firstFar(V, vertices)) |at| return refuseValue(failure, call, at);
+    return held(failure, call, check.spread(V, vertices));
+}
+
+/// `placed` for the vertices `indices` name alone, each in `vertices`.
+pub fn placedAt(failure: *Failure, call: Call, comptime V: type, vertices: []const V, indices: []const u32) error{OutOfRange}!void {
+    for (indices) |index| if (!check.near(check.position(V, &vertices[index]))) return refuseValue(failure, call, index);
+}
+
+/// The refusal of the value at `at`.
+pub fn refuseValue(failure: *Failure, call: Call, at: usize) error{OutOfRange} {
+    failure.push(.{ .call = call, .reason = .value_out_of_range, .at = at });
+    return error.OutOfRange;
+}
+
+/// The refusal of the index or the offset at `at`.
+pub fn refuseAt(failure: *Failure, call: Call, at: usize) error{OutOfRange} {
     failure.push(.{ .call = call, .reason = .index_out_of_range, .at = at });
     return error.OutOfRange;
 }
@@ -222,7 +253,7 @@ test "every frame a call pushes names that call" {
                 const name = line[std.mem.findScalar(u8, line, ' ').? + 1 ..];
                 function = if (std.mem.startsWith(u8, line, "pub fn ")) name["fn ".len..std.mem.findScalar(u8, name, '(').?] else "";
             }
-            inline for (.{ "held", "refuse", "decoded", "bounded", "boundedRemap" }) |pusher| {
+            inline for (.{ "held", "refuse", "refuseAt", "refuseValue", "decoded", "bounded", "boundedRemap", "placed", "placedAt" }) |pusher| {
                 const marker = "failure_." ++ pusher ++ "(failure, .";
                 var rest: []const u8 = line;
                 while (std.mem.find(u8, rest, marker)) |at| {
@@ -241,8 +272,8 @@ test "every frame a call pushes names that call" {
 }
 
 test "no module refuses without a frame" {
-    // A refusal is made by `held`, `refuse` or `decoded`, which push the
-    // frame; only `check.zig`'s checks return the bare error they wrap. One
+    // A refusal is made by `held`, `refuse`, `refuseAt`, `refuseValue` or
+    // `decoded`, which push the frame; only `check.zig`'s checks return the bare error they wrap. One
     // returned any other way would reach the caller with nothing on its
     // `Failure`.
     inline for (@typeInfo(Error).error_set.error_names.?) |error_name| {

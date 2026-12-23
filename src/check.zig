@@ -5,6 +5,7 @@
 
 const std = @import("std");
 const aegis = @import("aegis");
+const contract = @import("contract.zig");
 
 pub const Error = error{
     /// An index buffer whose length is not a whole number of triangles.
@@ -15,6 +16,8 @@ pub const Error = error{
     LengthMismatch,
     /// A parameter outside the range upstream accepts.
     OutOfRange,
+    /// A destination that shares bytes with the input it is made from.
+    Overlap,
 };
 
 /// `index_count` indices make whole triangles.
@@ -35,6 +38,73 @@ pub fn same(a: usize, b: usize) Error!void {
 /// A parameter upstream bounds is inside its range.
 pub fn range(inside: bool) Error!void {
     if (!inside) return error.OutOfRange;
+}
+
+/// `value` is at least `min`, which a NaN is not.
+pub fn atLeast(value: f32, min: f32) Error!void {
+    if (!(value >= min)) return error.OutOfRange;
+}
+
+/// No bit of an options mask is set that no option names: upstream reads
+/// some of them as switches of its own development.
+pub fn options(mask: anytype) Error!void {
+    if (mask._padding != 0) return error.OutOfRange;
+}
+
+/// `have` elements hold `count` runs of `run`, one every `stride`.
+pub fn runs(have: usize, count: usize, stride: usize, run: usize) Error!void {
+    if (count == 0) return;
+    const last = std.math.mul(usize, count - 1, stride) catch return error.BufferTooSmall;
+    const need = std.math.add(usize, last, run) catch return error.BufferTooSmall;
+    try room(have, need);
+}
+
+/// The farthest a coordinate may lie from the origin, itself taken. Upstream
+/// sums the squares of three differences of two (`clusterizer.cpp:345`): at
+/// most 3 * (2 * 1e18)^2 = 1.2e37 here, where a float ends at 3.4e38. That
+/// allows 5.3e18; this is the power of ten below it.
+pub const farthest: f32 = 1e18;
+
+/// The smallest extent a mesh may have beside 0. Upstream divides its grids
+/// by it, which overflows a float below.
+const smallest_extent: f32 = 1e-30;
+
+/// The first of `vertices` that is not a finite position within `farthest`,
+/// or null. `V` leads with the position's three floats.
+pub fn firstFar(comptime V: type, vertices: []const V) ?usize {
+    for (vertices, 0..) |*vertex, at| if (!near(position(V, vertex))) return at;
+    return null;
+}
+
+pub fn near(p: @Vector(3, f32)) bool {
+    return @reduce(.And, @abs(p) <= @as(@Vector(3, f32), @splat(farthest)));
+}
+
+pub fn position(comptime V: type, vertex: *const V) [3]f32 {
+    return contract.leading(V, 3, vertex).*;
+}
+
+/// `vertices`, each within `farthest`, are at one point or spread over an
+/// extent upstream can divide by.
+pub fn spread(comptime V: type, vertices: []const V) Error!void {
+    if (vertices.len == 0) return;
+    var low: @Vector(3, f32) = position(V, &vertices[0]);
+    var high = low;
+    for (vertices[1..]) |*vertex| {
+        const p: @Vector(3, f32) = position(V, vertex);
+        low = @min(low, p);
+        high = @max(high, p);
+    }
+    const extent = @reduce(.Max, high - low);
+    try range(extent == 0 or extent >= smallest_extent);
+}
+
+/// `destination` shares no byte with `input`.
+pub fn apart(destination: []const u32, input: []const u32) Error!void {
+    if (destination.len == 0 or input.len == 0) return;
+    const a = @intFromPtr(destination.ptr);
+    const b = @intFromPtr(input.ptr);
+    if (a < b + input.len * @sizeOf(u32) and b < a + destination.len * @sizeOf(u32)) return error.Overlap;
 }
 
 /// The position of the first of `indices` at or past `count`, or null.
@@ -81,6 +151,51 @@ test same {
 test range {
     try range(true);
     try std.testing.expectError(error.OutOfRange, range(false));
+}
+
+test atLeast {
+    try atLeast(0, 0);
+    for ([_]f32{ -1, std.math.nan(f32) }) |bad| try std.testing.expectError(error.OutOfRange, atLeast(bad, 0));
+}
+
+test options {
+    const Mask = packed struct(u8) { one: bool = false, _padding: u7 = 0 };
+    try options(Mask{ .one = true });
+    try std.testing.expectError(error.OutOfRange, options(Mask{ ._padding = 0x40 }));
+}
+
+test runs {
+    try runs(0, 0, 12, 3);
+    try runs(7, 2, 4, 3);
+    try std.testing.expectError(error.BufferTooSmall, runs(6, 2, 4, 3));
+    // A product, then a sum, past what a usize holds.
+    try std.testing.expectError(error.BufferTooSmall, runs(7, std.math.maxInt(usize), 4, 3));
+    try std.testing.expectError(error.BufferTooSmall, runs(7, 2, std.math.maxInt(usize), 3));
+}
+
+test firstFar {
+    const nan = std.math.nan(f32);
+    try std.testing.expectEqual(@as(?usize, null), firstFar([3]f32, &.{ .{ 0, -1e18, 1e18 }, .{ 1e-40, 0, 0 } }));
+    try std.testing.expectEqual(@as(?usize, 1), firstFar([3]f32, &.{ .{ 0, 0, 0 }, .{ 0, 0, 1.1e18 }, .{ nan, 0, 0 } }));
+    try std.testing.expectEqual(@as(?usize, 0), firstFar([4]f32, &.{.{ 0, nan, 0, 0 }}));
+    try std.testing.expectEqual(@as(?usize, 0), firstFar([3]f32, &.{.{ -std.math.inf(f32), 0, 0 }}));
+    // What follows the position is not read as one.
+    try std.testing.expectEqual(@as(?usize, null), firstFar([4]f32, &.{.{ 0, 0, 0, nan }}));
+}
+
+test spread {
+    try spread([3]f32, &.{});
+    try spread([3]f32, &.{ .{ 5, 5, 5 }, .{ 5, 5, 5 } });
+    try spread([3]f32, &.{ .{ 0, 0, 0 }, .{ 0, 1e-29, 0 } });
+    try std.testing.expectError(error.OutOfRange, spread([3]f32, &.{ .{ 0, 0, 0 }, .{ 0, 1e-31, 0 } }));
+}
+
+test apart {
+    var words: [6]u32 = undefined;
+    try apart(words[0..3], words[3..]);
+    try apart(words[0..0], &words);
+    try std.testing.expectError(error.Overlap, apart(&words, &words));
+    try std.testing.expectError(error.Overlap, apart(words[0..4], words[3..]));
 }
 
 test firstPast {

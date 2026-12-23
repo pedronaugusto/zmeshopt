@@ -38,6 +38,11 @@ pub fn floatPtr(comptime V: type, vertices: []const V) [*]const f32 {
     return @ptrCast(@alignCast(vertices.ptr)); // safe: checkVertex proved V holds leading f32s at f32 alignment
 }
 
+/// The `n` floats one checked vertex leads with.
+pub fn leading(comptime V: type, comptime n: usize, vertex: *const V) *const [n]f32 {
+    return floatPtr(V, @as(*const [1]V, vertex))[0..n];
+}
+
 /// Mutable variant of `floatPtr`, for the in-place update entry points.
 pub fn floatPtrMut(comptime V: type, vertices: []V) [*]f32 {
     return @ptrCast(@alignCast(vertices.ptr)); // safe: checkVertex proved V holds leading f32s at f32 alignment
