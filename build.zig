@@ -298,6 +298,8 @@ fn suite(b: *std.Build, p: *std.Build, target: std.Build.ResolvedTarget, optimiz
     header.addIncludePath(b.addWriteFiles().add("assert.h", "").dirname());
     header.addIncludePath(lib.getEmittedIncludeTree());
     tests.root_module.addImport("meshoptimizer_h", header.createModule());
+    // Its text, whose notice THIRD-PARTY-NOTICES.txt repeats.
+    embedHeader(p, tests.root_module);
     // The ABI canaries' C mirrors (src/testing/canary.zig), test-only.
     tests.root_module.addCSourceFile(.{ .file = p.path("tests/abi_canary.c"), .flags = &.{"-std=c99"} });
     return tests;

@@ -177,4 +177,5 @@ and both decoders against the same upstream work called directly from C.
 ## Licence
 
 MIT, see [LICENSE](LICENSE). meshoptimizer is MIT, copyright Arseny
-Kapoulkine.
+Kapoulkine. A binary that links zmeshopt contains it: ship
+[THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) with it.

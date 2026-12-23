@@ -105,6 +105,8 @@ argument from an untrusted mesh reaches them.
 - `remesh` and `remeshBound`, with `RemeshOptions`, `RemeshResolution` and
   `RemeshTriangle`: a closed mesh approximating the original on a voxel grid.
   New in meshoptimizer 1.3 and experimental upstream.
+- `THIRD-PARTY-NOTICES.txt`, meshoptimizer's notice, for whoever ships a
+  binary.
 - `SimplifyOptions.preserve_folds` and `SimplifyOptions.error_clamped`,
   experimental upstream.
 

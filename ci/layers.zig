@@ -38,6 +38,7 @@ pub const references: []const gantry.rules.ReferenceRule = &.{
     .{ .name = "named dependencies", .unresolved_only = true, .except_targets = &.{
         "aegis",
         "builtin",
+        "meshoptimizer.h",
         "meshoptimizer_h",
         "shakedown",
         "std",

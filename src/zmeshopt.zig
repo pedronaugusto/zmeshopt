@@ -225,6 +225,7 @@ test {
     _ = @import("testing/abi.zig");
     _ = @import("testing/canary.zig");
     _ = @import("testing/fuzz.zig");
+    _ = @import("testing/notices.zig");
     _ = @import("testing/refusals.zig");
     _ = @import("check.zig");
     _ = failure_area;

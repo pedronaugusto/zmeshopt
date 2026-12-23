@@ -50,7 +50,7 @@ a caller and the library could disagree about.
 | Tag | `v1.3` |
 | Commit | `9e1f07b159d3cb777f1c67ed31fc11fd117986f4` |
 | Commit date | 2026-09-25 |
-| License | MIT |
+| License | MIT, Arseny Kapoulkine; `THIRD-PARTY-NOTICES.txt` has the notice |
 
 meshoptimizer is a dependency in `build.zig.zon`, pinned by commit and by the
 hash of its contents, so what compiles is upstream at that commit and nothing

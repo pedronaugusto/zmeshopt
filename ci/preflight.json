@@ -4,6 +4,9 @@
   "sources": ["src"],
   "test_roots": ["src/zmeshopt.zig"],
   "test_dependencies": ["shakedown", "meshoptimizer_h"],
+  "shipped": {
+    "THIRD-PARTY-NOTICES.txt": "the notice a program that links the library has to carry, for whoever ships one"
+  },
   "docs": {
     "zig build docs -- usage": {
       "source": "examples/usage.zig",
