@@ -214,6 +214,30 @@ frame pushed inside a public function names that function, and no module
 returns one of the set's errors without pushing a frame, nor makes a
 `Failure` of its own outside a test.
 
+## Security
+
+An untrusted mesh is refused or computed with inside its own memory, as above.
+**Its time is not bounded by its length.** That is upstream's, and nothing here
+changes it: a mesh made for it costs its length squared. Measured 2026-12-23 on
+upstream's C++ alone, from 2,048 to 16,384 triangles, where time in step with
+the length grows 8 times:
+
+- **Keys that collide in a hash table.** The tables probe one entry after
+  another, and their hashes are known. `generateVertexRemap` took 97 times as
+  long, `simplify` 68 and `simplifyPrune` 92; `generatePositionRemap`,
+  `generateShadowIndexBuffer`, `generateAdjacencyIndexBuffer` and
+  `generateTessellationIndexBuffer` 69 to 83. No two of the positions were
+  equal.
+- **A fan, every triangle round one vertex.** `optimizeVertexCache` took 56
+  times as long, `simplify` 35 and `buildMeshlets` 94.
+- **Triangles that share no vertex and lie on one point.** `generateTangents`
+  took 65 times as long, 7 seconds at 16,384, and `buildMeshlets` and
+  `buildMeshletsFlex` 57 and 55. For these two it is enough that the triangles
+  have one centre.
+
+A program that takes meshes from outside bounds the triangles of one call, or
+runs it where it can be stopped: no call here can be cancelled.
+
 ## The caller's resources
 
 zmeshopt holds no state of its own. Upstream allocates temporaries through
