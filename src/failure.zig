@@ -174,6 +174,11 @@ pub fn placed(failure: *Failure, call: Call, comptime V: type, vertices: []const
     return held(failure, call, check.spread(V, vertices));
 }
 
+/// `placed` where upstream divides by no extent.
+pub fn placedEach(failure: *Failure, call: Call, comptime V: type, vertices: []const V) error{OutOfRange}!void {
+    if (check.firstFar(V, vertices)) |at| return refuseValue(failure, call, at);
+}
+
 /// `placed` for the vertices `indices` name alone, each in `vertices`: for
 /// the calls where upstream reads no other, many of which may share a mesh.
 pub fn placedNamed(failure: *Failure, call: Call, comptime V: type, vertices: []const V, indices: []const u32) check.Error!void {
@@ -269,7 +274,7 @@ test "every frame a call pushes names that call" {
                 const name = line[std.mem.findScalar(u8, line, ' ').? + 1 ..];
                 function = if (std.mem.startsWith(u8, line, "pub fn ")) name["fn ".len..std.mem.findScalar(u8, name, '(').?] else "";
             }
-            inline for (.{ "held", "refuse", "refuseAt", "refuseValue", "decoded", "bounded", "boundedRemap", "placed", "placedNamed", "placedTriangles", "placedAt" }) |pusher| {
+            inline for (.{ "held", "refuse", "refuseAt", "refuseValue", "decoded", "bounded", "boundedRemap", "placed", "placedEach", "placedNamed", "placedTriangles", "placedAt" }) |pusher| {
                 const marker = "failure_." ++ pusher ++ "(failure, .";
                 var rest: []const u8 = line;
                 while (std.mem.find(u8, rest, marker)) |at| {

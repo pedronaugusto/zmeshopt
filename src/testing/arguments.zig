@@ -138,7 +138,7 @@ const Draw = struct {
         const slice = d.take(T, @alignOf(T), n);
         const values: [*]f32 = @ptrCast(slice.ptr); // safe: every T here is an array of floats
         const count = slice.len * (@sizeOf(T) / @sizeOf(f32));
-        const scale: f32 = if (d.odd()) gen.oneOf(d.s, f32, &.{ 1e18 / 3.0, 1e17, 1e10, 1e-30, 1e-20 }) else 1;
+        const scale: f32 = if (d.odd()) gen.oneOf(d.s, f32, &.{ 1e18 / 3.0, 1e17, 1e10, 1e-20, 1e-30, 1e-37 }) else 1;
         for (values[0..count], 0..) |*value, i| value.* = scale * @as(f32, @floatFromInt(if (i < 48) gen.intRange(d.s, u8, 0, 3) else (i * 5 + i / 7) % 11));
         if (count > 0 and d.odd()) values[gen.intRange(d.s, usize, 0, count - 1)] = d.wildFloat();
         return slice;

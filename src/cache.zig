@@ -45,7 +45,7 @@ pub fn optimizeOverdraw(comptime V: type, destination: []u32, indices: []const u
     try failure_.held(failure, .optimize_overdraw, check.triangles(indices.len));
     try failure_.held(failure, .optimize_overdraw, check.room(destination.len, indices.len));
     try failure_.bounded(failure, .optimize_overdraw, indices, vertices.len);
-    try failure_.placed(failure, .optimize_overdraw, V, vertices);
+    try failure_.placedEach(failure, .optimize_overdraw, V, vertices);
     c.meshopt_optimizeOverdraw(destination.ptr, indices.ptr, indices.len, contract.floatPtr(V, vertices), vertices.len, @sizeOf(V), threshold);
 }
 

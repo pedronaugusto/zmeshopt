@@ -173,14 +173,20 @@ leaves undefined for a float no integer holds: a coordinate that is not
 finite, or one so far out that a difference squared is not. Upstream clamps
 what comes out, so nothing is read out of bounds, and nothing is right either.
 Each call that computes with positions refuses a coordinate past `1e18`, naming
-the vertex, and a mesh whose extent is below `1e-30` and not 0. Where upstream
+the vertex, and each that divides by an extent refuses one below `1e-30` that
+is not 0. Where upstream
 reads only the vertices the indices name, so does the check, one read for each
-index, and the extent is theirs: the three meshlet builders, the simplifiers
-with `sparse`, `partitionClusters`, `spatialSortTriangles` and the bounds of
-one cluster. A program that makes such a call for each cluster of a mesh
-does not read the mesh once for each, and a vertex no index names, whatever is
-in it, refuses nothing. The other calls compute with every vertex, named or
-not.
+index: the three meshlet builders, the simplifiers with `sparse`,
+`partitionClusters`, `spatialSortTriangles` and the bounds of one cluster. A
+program that makes such a call for each cluster of a mesh does not read the
+mesh once for each, and a vertex no index names, whatever is in it, refuses
+nothing. The other calls compute with every vertex, named or not.
+
+The simplifiers with `sparse` divide by the extent of the vertices the indices
+name (`simplifier.cpp:565`), and are held to that. The meshlet builders,
+`partitionClusters`, the bounds of a cluster or a sphere, `optimizeOverdraw`,
+`generateNormals` and `generateTangents` divide by none and convert no position
+to an integer, so they take points as near to each other as floats can be.
 
 `spatialSortTriangles` is held to the extent of the triangles' centroids and
 not of their vertices, since upstream sorts the centroids and divides by that

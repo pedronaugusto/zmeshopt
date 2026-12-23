@@ -133,8 +133,8 @@ fn expectPlaced(v: *[3]P, reason: ?@FieldType(zmeshopt.Frame, "reason"), at: u64
             t.failure = .{};
         }
 
-        /// `ends` for a call that does not divide by the extent of the
-        /// vertices, which answers however near they are to each other.
+        /// `ends` for a call that divides by no extent of the vertices, which
+        /// answers however near they are to each other.
         fn endsAnySize(t: *@This(), result: anytype) !void {
             if (t.want != .out_of_range) return t.ends(result);
             t.calls += 1;
@@ -146,12 +146,12 @@ fn expectPlaced(v: *[3]P, reason: ?@FieldType(zmeshopt.Frame, "reason"), at: u64
     const f = &t.failure;
     try t.ends(zmeshopt.analyzeOverdraw(P, corners, v, f));
     try t.ends(zmeshopt.analyzeCoverage(P, corners, v, f));
-    try t.ends(zmeshopt.optimizeOverdraw(P, &r.words, corners, v, 1, f));
-    try t.ends(zmeshopt.buildMeshlets(P, &r.meshlets, &r.words, &r.bytes, corners, v, 3, 1, 0, f));
-    try t.ends(zmeshopt.buildMeshletsFlex(P, &r.meshlets, &r.words, &r.bytes, corners, v, 3, 1, 1, 0, 0, f));
-    try t.ends(zmeshopt.buildMeshletsSpatial(P, &r.meshlets, &r.words, &r.bytes, corners, v, 3, 1, 1, 0, f));
-    try t.ends(zmeshopt.computeSphereBounds(P, v, null, f));
-    try t.ends(zmeshopt.partitionClusters(P, &r.words, corners, &.{ 3, 3 }, v, 1, f));
+    try t.endsAnySize(zmeshopt.optimizeOverdraw(P, &r.words, corners, v, 1, f));
+    try t.endsAnySize(zmeshopt.buildMeshlets(P, &r.meshlets, &r.words, &r.bytes, corners, v, 3, 1, 0, f));
+    try t.endsAnySize(zmeshopt.buildMeshletsFlex(P, &r.meshlets, &r.words, &r.bytes, corners, v, 3, 1, 1, 0, 0, f));
+    try t.endsAnySize(zmeshopt.buildMeshletsSpatial(P, &r.meshlets, &r.words, &r.bytes, corners, v, 3, 1, 1, 0, f));
+    try t.endsAnySize(zmeshopt.computeSphereBounds(P, v, null, f));
+    try t.endsAnySize(zmeshopt.partitionClusters(P, &r.words, corners, &.{ 3, 3 }, v, 1, f));
     try t.ends(zmeshopt.simplify(P, &r.words, corners, v, 0, 0, .{}, f));
     try t.ends(zmeshopt.simplifyWithAttributes(P, &r.words, corners, v, null, null, 0, 0, .{}, f));
     var moved = v.*;
@@ -162,8 +162,8 @@ fn expectPlaced(v: *[3]P, reason: ?@FieldType(zmeshopt.Frame, "reason"), at: u64
     try t.ends(zmeshopt.spatialSortRemap(P, r.words[0..3], v, f));
     try t.endsAnySize(zmeshopt.spatialSortTriangles(P, &r.words, corners, v, f));
     try t.ends(zmeshopt.spatialClusterPoints(P, r.words[0..3], v, 1, f));
-    try t.ends(zmeshopt.generateTangents(P, P, Uv, &r.tangents, corners, v, v, &r.uvs, .{}, f));
-    try t.ends(zmeshopt.generateNormals(P, &r.corners, corners, v, .{ .crease_angle = 1 }, f));
+    try t.endsAnySize(zmeshopt.generateTangents(P, P, Uv, &r.tangents, corners, v, v, &r.uvs, .{}, f));
+    try t.endsAnySize(zmeshopt.generateNormals(P, &r.corners, corners, v, .{ .crease_angle = 1 }, f));
     try t.ends(zmeshopt.remeshBound(P, corners, v, .literal(4), .{}, f));
     try t.ends(zmeshopt.remesh(P, &r.triangles, corners, v, .literal(4), .{}, f));
     try std.testing.expect(t.calls > 20);
@@ -226,7 +226,7 @@ fn expectNamed(rest: P, named: [3]P, reason: ?@FieldType(zmeshopt.Frame, "reason
             else => comptime unreachable,
         };
         try std.testing.expect(check.positions_read - before <= corners.len);
-        const any_size = reason == .out_of_range and which == 4;
+        const any_size = reason == .out_of_range and which <= 4;
         if (if (any_size) null else reason) |want| {
             try std.testing.expectError(error.OutOfRange, result);
             try std.testing.expectEqual(want, failure.frames()[0].reason);
