@@ -52,7 +52,8 @@ argument from an untrusted mesh reaches them.
   `Reason` `value_out_of_range` names the vertex in `at`. Upstream converted
   the result to an integer, which C++ leaves undefined for a float no integer
   holds. `opacityMapMeasure` and `opacityMapRasterize` refuse a UV past
-  `2^28` texels, and `encodeFilterExp` a value that is not finite or that its
+  `2^28` texels, `opacityMapMeasure` a target edge below `1e-20` that is not
+  0, and `encodeFilterExp` a value that is not finite or that its
   bit count has no exponent for.
 - `decodeFilterOct` and `decodeFilterColor` take a `*Failure` and return
   `Error!void`. They refuse an element upstream divides by zero for: three

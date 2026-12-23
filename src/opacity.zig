@@ -53,11 +53,16 @@ fn inTexels(uv: *const [2]f32, width: u32, height: u32) bool {
     return @abs(uv[0]) * @as(f32, @floatFromInt(width)) <= farthest and @abs(uv[1]) * @as(f32, @floatFromInt(height)) <= farthest;
 }
 
+/// The smallest target edge beside 0. Upstream divides a triangle's size, up to
+/// 2^30 texels, by it and converts the logarithm to an integer
+/// (`opacitymap.cpp:424`), which one that overflowed a float has none for.
+const smallest_edge: f32 = 1e-20;
+
 /// Computes a subdivision level per triangle, one entry for triangles of the
 /// same UVs; returns the entry count. `levels`, `sources` and `omm_indices`
 /// hold `indices.len / 3`. Each texture side is 1 to 16384, `max_level` at most
-/// 12; a `target_edge` over 0 subdivides adaptively, to `target_edge^2` texels
-/// of area. `V` leads with the UV float2, finite and within 2^28 texels.
+/// 12; a `target_edge` of 1e-20 or more subdivides adaptively, to its square in
+/// texels of area, and one of 0 does not. `V` leads with the UV float2, finite and within 2^28 texels.
 pub fn opacityMapMeasure(comptime V: type, levels: []u8, sources: []u32, omm_indices: []c_int, indices: []const u32, uvs: []const V, texture_width: u32, texture_height: u32, max_level: u4, target_edge: f32, failure: *failure_.Failure) failure_.Error!usize {
     contract.checkVertex(V, 2);
     try failure_.held(failure, .opacity_map_measure, check.triangles(indices.len));
@@ -68,6 +73,7 @@ pub fn opacityMapMeasure(comptime V: type, levels: []u8, sources: []u32, omm_ind
     try failure_.held(failure, .opacity_map_measure, check.range(max_level <= max_subdivision));
     try failure_.held(failure, .opacity_map_measure, checkSize(texture_width, texture_height));
     try failure_.held(failure, .opacity_map_measure, check.atLeast(target_edge, 0));
+    try failure_.held(failure, .opacity_map_measure, check.range(target_edge == 0 or target_edge >= smallest_edge));
     try failure_.bounded(failure, .opacity_map_measure, indices, uvs.len);
     for (uvs, 0..) |*uv, at| if (!inTexels(contract.leading(V, 2, uv), texture_width, texture_height)) return failure_.refuseValue(failure, .opacity_map_measure, at);
     return shim.zmeshopt_shim_opacityMapMeasure(target_edge, levels.ptr, sources.ptr, omm_indices.ptr, indices.ptr, indices.len, contract.floatPtr(V, uvs), uvs.len, @sizeOf(V), texture_width, texture_height, max_level);
@@ -248,4 +254,18 @@ test "compacting entries that are not where they say is refused, naming the entr
             try std.testing.expectEqualSlices(failure_.Frame, &.{case.frame}, failure.frames());
         } else try std.testing.expectEqual(@as(usize, 4), try result);
     }
+}
+
+test "a target edge too small to divide by is refused, and the smallest taken subdivides to the last" {
+    var failure: failure_.Failure = .{};
+    var levels: [1]u8 = undefined;
+    var sources: [1]u32 = undefined;
+    var omm_indices: [1]c_int = undefined;
+    // The largest triangle the texel limit leaves: 2^28 texels each way from 0.
+    const far = 1 << 14;
+    const uvs = [_][2]f32{ .{ -far, -far }, .{ far, -far }, .{ -far, far } };
+    _ = try opacityMapMeasure([2]f32, &levels, &sources, &omm_indices, &.{ 0, 1, 2 }, &uvs, 16384, 16384, 12, smallest_edge, &failure);
+    try std.testing.expectEqual(@as(u8, 12), levels[0]);
+    for ([_]f32{ smallest_edge / 2.0, 1e-38, std.math.floatTrueMin(f32) }) |edge|
+        try std.testing.expectError(error.OutOfRange, opacityMapMeasure([2]f32, &levels, &sources, &omm_indices, &.{ 0, 1, 2 }, &uvs, 16384, 16384, 12, edge, &failure));
 }
