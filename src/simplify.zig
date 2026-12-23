@@ -29,11 +29,12 @@ pub const Result = struct {
 };
 
 /// Extra per-vertex attributes folded into the simplifier's error metric:
-/// `weights.len` floats per vertex (at most 32), read at `stride` bytes per
-/// vertex from `values`, weighted per component.
+/// `weights.len` floats per vertex, at most 32, weighted per component, each
+/// weight 0 or more.
 pub const Attributes = struct {
     values: []const f32,
-    /// Bytes between consecutive vertices' attributes in `values`.
+    /// Bytes between consecutive vertices' attributes in `values`: a
+    /// multiple of 4, no less than the weighted floats take, at most 256.
     stride: usize,
     weights: []const f32,
 };
@@ -45,12 +46,30 @@ pub const MutableAttributes = struct {
     weights: []const f32,
 };
 
-/// Vertex colors for the point simplifier: a float3 per vertex, read at
-/// `stride` bytes per vertex.
+/// Vertex colors for the point simplifier: a float3 per vertex, read every
+/// `stride` bytes, a multiple of 4 from 12 to 256.
 pub const Colors = struct {
     values: []const f32,
     stride: usize,
 };
+
+/// What the three simplifiers that take options share, an error of 0 or
+/// more and a target no larger than the mesh among it.
+fn checkMesh(indices: []const u32, target_index_count: usize, target_error: f32, options: Options) check.Error!void {
+    try check.triangles(indices.len);
+    try check.range(target_index_count <= indices.len);
+    try check.atLeast(target_error, 0);
+    try check.options(options);
+}
+
+fn checkAttributes(attributes: anytype, vertex_count: usize) check.Error!void {
+    const attr = attributes orelse return;
+    const floats = attr.weights.len;
+    try check.range(floats <= 32 and attr.stride <= 256 and attr.stride % @sizeOf(f32) == 0);
+    try check.range(attr.stride >= floats * @sizeOf(f32));
+    for (attr.weights) |weight| try check.atLeast(weight, 0);
+    if (floats > 0) try check.runs(attr.values.len, vertex_count, attr.stride / @sizeOf(f32), floats);
+}
 
 fn lockPtr(vertex_lock: ?[]const VertexFlags, vertex_count: usize) check.Error!?[*]const u8 {
     const lock = vertex_lock orelse return null;
@@ -59,11 +78,12 @@ fn lockPtr(vertex_lock: ?[]const VertexFlags, vertex_count: usize) check.Error!?
 }
 
 /// Reduces triangle count while preserving appearance; `destination` needs
-/// `indices.len` elements worst case (NOT `target_index_count` — the
-/// simplifier may stop short on topology or `target_error`).
+/// `indices.len` elements worst case (NOT `target_index_count`, at most
+/// `indices.len` — the simplifier may stop short on topology or
+/// `target_error`, 0 or more).
 pub fn simplify(comptime V: type, destination: []u32, indices: []const u32, vertices: []const V, target_index_count: usize, target_error: f32, options: Options, failure: *failure_.Failure) failure_.Error!Result {
     contract.checkVertex(V, 3);
-    try failure_.held(failure, .simplify, check.triangles(indices.len));
+    try failure_.held(failure, .simplify, checkMesh(indices, target_index_count, target_error, options));
     try failure_.held(failure, .simplify, check.room(destination.len, indices.len));
     try failure_.bounded(failure, .simplify, indices, vertices.len);
     var err: f32 = 0;
@@ -75,9 +95,9 @@ pub fn simplify(comptime V: type, destination: []u32, indices: []const u32, vert
 /// optional per-vertex lock/protect/priority array.
 pub fn simplifyWithAttributes(comptime V: type, destination: []u32, indices: []const u32, vertices: []const V, attributes: ?Attributes, vertex_lock: ?[]const VertexFlags, target_index_count: usize, target_error: f32, options: Options, failure: *failure_.Failure) failure_.Error!Result {
     contract.checkVertex(V, 3);
-    try failure_.held(failure, .simplify_with_attributes, check.triangles(indices.len));
+    try failure_.held(failure, .simplify_with_attributes, checkMesh(indices, target_index_count, target_error, options));
     try failure_.held(failure, .simplify_with_attributes, check.room(destination.len, indices.len));
-    if (attributes) |attr| try failure_.held(failure, .simplify_with_attributes, check.range(attr.weights.len <= 32));
+    try failure_.held(failure, .simplify_with_attributes, checkAttributes(attributes, vertices.len));
     try failure_.bounded(failure, .simplify_with_attributes, indices, vertices.len);
     var err: f32 = 0;
     const n = shim.zmeshopt_shim_simplifyWithAttributes(
@@ -105,8 +125,8 @@ pub fn simplifyWithAttributes(comptime V: type, destination: []u32, indices: []c
 /// the returned indices are a prefix of `indices`.
 pub fn simplifyWithUpdate(comptime V: type, indices: []u32, vertices: []V, attributes: ?MutableAttributes, vertex_lock: ?[]const VertexFlags, target_index_count: usize, target_error: f32, options: Options, failure: *failure_.Failure) failure_.Error!Result {
     contract.checkVertex(V, 3);
-    try failure_.held(failure, .simplify_with_update, check.triangles(indices.len));
-    if (attributes) |attr| try failure_.held(failure, .simplify_with_update, check.range(attr.weights.len <= 32));
+    try failure_.held(failure, .simplify_with_update, checkMesh(indices, target_index_count, target_error, options));
+    try failure_.held(failure, .simplify_with_update, checkAttributes(attributes, vertices.len));
     try failure_.bounded(failure, .simplify_with_update, indices, vertices.len);
     var err: f32 = 0;
     const n = shim.zmeshopt_shim_simplifyWithUpdate(
@@ -133,7 +153,7 @@ pub fn simplifyWithUpdate(comptime V: type, indices: []u32, vertices: []V, attri
 /// sharing a position; `target_error` is in [0..1].
 pub fn simplifySloppy(comptime V: type, destination: []u32, indices: []const u32, vertices: []const V, vertex_lock: ?[]const VertexFlags, target_index_count: usize, target_error: f32, failure: *failure_.Failure) failure_.Error!Result {
     contract.checkVertex(V, 3);
-    try failure_.held(failure, .simplify_sloppy, check.triangles(indices.len));
+    try failure_.held(failure, .simplify_sloppy, checkMesh(indices, target_index_count, target_error, .{}));
     try failure_.held(failure, .simplify_sloppy, check.room(destination.len, indices.len));
     try failure_.bounded(failure, .simplify_sloppy, indices, vertices.len);
     var err: f32 = 0;
@@ -145,7 +165,7 @@ pub fn simplifySloppy(comptime V: type, destination: []u32, indices: []const u32
 /// `destination`. `target_error` is in [0..1], relative to mesh extents.
 pub fn simplifyPrune(comptime V: type, destination: []u32, indices: []const u32, vertices: []const V, target_error: f32, failure: *failure_.Failure) failure_.Error![]u32 {
     contract.checkVertex(V, 3);
-    try failure_.held(failure, .simplify_prune, check.triangles(indices.len));
+    try failure_.held(failure, .simplify_prune, checkMesh(indices, 0, target_error, .{}));
     try failure_.held(failure, .simplify_prune, check.room(destination.len, indices.len));
     try failure_.bounded(failure, .simplify_prune, indices, vertices.len);
     const n = c.meshopt_simplifyPrune(destination.ptr, indices.ptr, indices.len, contract.floatPtr(V, vertices), vertices.len, @sizeOf(V), target_error);
@@ -153,10 +173,17 @@ pub fn simplifyPrune(comptime V: type, destination: []u32, indices: []const u32,
 }
 
 /// Point cloud simplifier; writes the indices of kept points and returns the
-/// written prefix. `destination.len` is the target point count; a color
-/// weight of 1.0 is a safe default when colors are given.
-pub fn simplifyPoints(comptime V: type, destination: []u32, vertices: []const V, colors: ?Colors, color_weight: f32) []u32 {
+/// written prefix. `destination.len` is the target point count, at most
+/// `vertices.len`; a color weight of 1.0 is a safe default when colors are
+/// given.
+pub fn simplifyPoints(comptime V: type, destination: []u32, vertices: []const V, colors: ?Colors, color_weight: f32, failure: *failure_.Failure) failure_.Error![]u32 {
     contract.checkVertex(V, 3);
+    try failure_.held(failure, .simplify_points, check.range(destination.len <= vertices.len));
+    try failure_.placed(failure, .simplify_points, V, vertices);
+    if (colors) |col| {
+        try failure_.held(failure, .simplify_points, check.range(col.stride >= 12 and col.stride <= 256 and col.stride % @sizeOf(f32) == 0));
+        try failure_.held(failure, .simplify_points, check.runs(col.values.len, vertices.len, col.stride / @sizeOf(f32), 3));
+    }
     const n = c.meshopt_simplifyPoints(
         destination.ptr,
         contract.floatPtr(V, vertices),
@@ -257,12 +284,13 @@ test simplifyPrune {
 }
 
 test simplifyPoints {
+    var failure: failure_.Failure = .{};
     var vertices: [64][3]f32 = undefined;
     for (&vertices, 0..) |*v, i| {
         v.* = .{ @floatFromInt(i % 4), @floatFromInt((i / 4) % 4), @floatFromInt(i / 16) };
     }
     var destination: [8]u32 = undefined;
-    const kept = simplifyPoints([3]f32, &destination, &vertices, null, 0);
+    const kept = try simplifyPoints([3]f32, &destination, &vertices, null, 0, &failure);
     try std.testing.expectEqual(@as(usize, 8), kept.len);
     for (kept) |i| try std.testing.expect(i < vertices.len);
 }
@@ -280,4 +308,85 @@ test "an index past the vertices is refused, naming its position" {
     var destination: [6]u32 = undefined;
     try std.testing.expectError(error.OutOfRange, simplify([3]f32, &destination, &.{ 0, 1, 2, 2, 1, 3 }, storage[0..3], 3, 0.01, .{}, &failure));
     try std.testing.expectEqualSlices(failure_.Frame, &.{.{ .call = .simplify, .reason = .index_out_of_range, .at = 5 }}, failure.frames());
+}
+
+test "attributes that do not hold what they say are refused, by both simplifiers" {
+    const mesh = gridMesh(2);
+    const count = mesh.vertices.len;
+    var values: [count * 3]f32 = @splat(0.5);
+    const Case = struct { len: usize, stride: usize, weights: []const f32, err: ?failure_.Error = null };
+    const cases = [_]Case{
+        .{ .len = count * 3 - 1, .stride = 12, .weights = &.{ 1, 0 } },
+        .{ .len = count * 3 - 2, .stride = 12, .weights = &.{ 1, 0 }, .err = error.BufferTooSmall },
+        .{ .len = 0, .stride = 0, .weights = &.{} },
+        .{ .len = values.len, .stride = 4, .weights = &.{ 1, 1 }, .err = error.OutOfRange },
+        .{ .len = values.len, .stride = 10, .weights = &.{ 1, 1 }, .err = error.OutOfRange },
+        .{ .len = values.len, .stride = 260, .weights = &.{1}, .err = error.OutOfRange },
+        .{ .len = values.len, .stride = 12, .weights = &.{ 1, -1 }, .err = error.OutOfRange },
+        .{ .len = values.len, .stride = 12, .weights = &.{std.math.nan(f32)}, .err = error.OutOfRange },
+        .{ .len = values.len, .stride = 132, .weights = &@as([33]f32, @splat(1)), .err = error.OutOfRange },
+    };
+    for (cases) |case| {
+        var failure: failure_.Failure = .{};
+        var destination: [mesh.indices.len]u32 = undefined;
+        var changed = mesh;
+        const kept = simplifyWithAttributes([3]f32, &destination, &mesh.indices, &mesh.vertices, .{ .values = values[0..case.len], .stride = case.stride, .weights = case.weights }, null, 6, 1e-2, .{}, &failure);
+        const updated = simplifyWithUpdate([3]f32, &changed.indices, &changed.vertices, .{ .values = values[0..case.len], .stride = case.stride, .weights = case.weights }, null, 6, 1e-2, .{}, &failure);
+        if (case.err) |want| {
+            try std.testing.expectError(want, kept);
+            try std.testing.expectError(want, updated);
+        } else {
+            _ = try kept;
+            _ = try updated;
+        }
+    }
+}
+
+test "colors that do not hold what they say are refused" {
+    var failure: failure_.Failure = .{};
+    const vertices: [4][3]f32 = .{ .{ 0, 0, 0 }, .{ 1, 0, 0 }, .{ 0, 1, 0 }, .{ 1, 1, 1 } };
+    const values: [16]f32 = @splat(0.5);
+    var destination: [5]u32 = undefined;
+    _ = try simplifyPoints([3]f32, destination[0..2], &vertices, .{ .values = values[0..15], .stride = 16 }, 1, &failure);
+    try std.testing.expectError(error.BufferTooSmall, simplifyPoints([3]f32, destination[0..2], &vertices, .{ .values = values[0..14], .stride = 16 }, 1, &failure));
+    for ([_]usize{ 0, 8, 14, 260 }) |stride| {
+        failure = .{};
+        try std.testing.expectError(error.OutOfRange, simplifyPoints([3]f32, destination[0..2], &vertices, .{ .values = &values, .stride = stride }, 1, &failure));
+    }
+    // More points than there are.
+    failure = .{};
+    try std.testing.expectError(error.OutOfRange, simplifyPoints([3]f32, &destination, &vertices, null, 0, &failure));
+}
+
+test "a target or an error bound outside its range is refused" {
+    const mesh = gridMesh(2);
+    const Case = struct { target: usize, err: f32 };
+    for ([_]Case{ .{ .target = mesh.indices.len + 1, .err = 0 }, .{ .target = 6, .err = -0.1 }, .{ .target = 6, .err = std.math.nan(f32) } }) |bad| {
+        var failure: failure_.Failure = .{};
+        var destination: [mesh.indices.len]u32 = undefined;
+        var changed = mesh;
+        try std.testing.expectError(error.OutOfRange, simplify([3]f32, &destination, &mesh.indices, &mesh.vertices, bad.target, bad.err, .{}, &failure));
+        try std.testing.expectError(error.OutOfRange, simplifyWithAttributes([3]f32, &destination, &mesh.indices, &mesh.vertices, null, null, bad.target, bad.err, .{}, &failure));
+        try std.testing.expectError(error.OutOfRange, simplifyWithUpdate([3]f32, &changed.indices, &changed.vertices, null, null, bad.target, bad.err, .{}, &failure));
+        try std.testing.expectError(error.OutOfRange, simplifySloppy([3]f32, &destination, &mesh.indices, &mesh.vertices, null, bad.target, bad.err, &failure));
+        if (bad.target == 6) {
+            failure = .{};
+            try std.testing.expectError(error.OutOfRange, simplifyPrune([3]f32, &destination, &mesh.indices, &mesh.vertices, bad.err, &failure));
+        }
+    }
+}
+
+test "an option bit no option names is refused" {
+    // Upstream's own switches: 29 writes to the vertices, 30 marks the
+    // indices (simplifier.cpp).
+    const mesh = gridMesh(2);
+    for ([_]u5{ 29, 30, 31 }) |bit| {
+        var failure: failure_.Failure = .{};
+        var destination: [mesh.indices.len]u32 = undefined;
+        var changed = mesh;
+        const options: Options = @bitCast(@as(u32, 1) << bit); // safe: every bit pattern is a value of the mask
+        try std.testing.expectError(error.OutOfRange, simplify([3]f32, &destination, &mesh.indices, &mesh.vertices, 6, 0, options, &failure));
+        try std.testing.expectError(error.OutOfRange, simplifyWithAttributes([3]f32, &destination, &mesh.indices, &mesh.vertices, null, null, 6, 0, options, &failure));
+        try std.testing.expectError(error.OutOfRange, simplifyWithUpdate([3]f32, &changed.indices, &changed.vertices, null, null, 6, 0, options, &failure));
+    }
 }
