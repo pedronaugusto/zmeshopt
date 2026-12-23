@@ -36,6 +36,13 @@ fn withinMeshletLimits(max_vertices: usize, min_triangles: usize, max_triangles:
         min_triangles >= 1 and min_triangles <= max_triangles and max_triangles <= 512;
 }
 
+/// Upstream's limits for one built meshlet. The calls that take one keep
+/// tables of these sizes on the stack (meshletutils.cpp).
+fn checkMeshlet(vertex_count: usize, corner_count: usize) check.Error!void {
+    try check.triangles(corner_count);
+    try check.range(vertex_count <= 256 and corner_count / 3 <= 512);
+}
+
 /// The precondition gate the four builders share. `min_triangles` equals
 /// `max_triangles` for the fixed-size pair, which is how upstream reduces
 /// them to the flexible ones (clusterizer.cpp), and it is the count
@@ -52,11 +59,12 @@ fn checkBuildBuffers(meshlets: []const Meshlet, meshlet_vertices: []u32, meshlet
 
 /// Splits a mesh into meshlets; returns the filled prefix of `meshlets`
 /// (size it with `buildMeshletsBound`; the two data buffers need
-/// `indices.len` elements worst case). `cone_weight` is 0 when cone culling
-/// is unused, else (0..1] trades cluster size for culling efficiency.
+/// `indices.len` elements worst case). `cone_weight`, in 0 to 1, is 0 when
+/// cone culling is unused, and trades cluster size for culling efficiency.
 pub fn buildMeshlets(comptime V: type, meshlets: []Meshlet, meshlet_vertices: []u32, meshlet_triangles: []u8, indices: []const u32, vertices: []const V, max_vertices: usize, max_triangles: usize, cone_weight: f32, failure: *failure_.Failure) failure_.Error![]Meshlet {
     contract.checkVertex(V, 3);
     try failure_.held(failure, .build_meshlets, checkBuildBuffers(meshlets, meshlet_vertices, meshlet_triangles, indices.len, max_vertices, max_triangles, max_triangles));
+    try failure_.held(failure, .build_meshlets, check.range(cone_weight >= 0 and cone_weight <= 1));
     try failure_.bounded(failure, .build_meshlets, indices, vertices.len);
     const n = shim.zmeshopt_shim_buildMeshlets(cone_weight, meshlets.ptr, meshlet_vertices.ptr, meshlet_triangles.ptr, indices.ptr, indices.len, contract.floatPtr(V, vertices), vertices.len, @sizeOf(V), max_vertices, max_triangles);
     return meshlets[0..n];
@@ -89,29 +97,35 @@ fn meshletsBound(index_count: usize, max_vertices: usize, max_triangles: usize) 
 
 /// `buildMeshlets` with min/max triangle counts per meshlet
 /// (`min_triangles <= max_triangles <= 512`); clusters over the expected size
-/// by more than `split_factor` are split when it is > 0.
+/// by more than `split_factor`, 0 or more, are split when it is not 0.
+/// `cone_weight` is as in `buildMeshlets`.
 pub fn buildMeshletsFlex(comptime V: type, meshlets: []Meshlet, meshlet_vertices: []u32, meshlet_triangles: []u8, indices: []const u32, vertices: []const V, max_vertices: usize, min_triangles: usize, max_triangles: usize, cone_weight: f32, split_factor: f32, failure: *failure_.Failure) failure_.Error![]Meshlet {
     contract.checkVertex(V, 3);
     try failure_.held(failure, .build_meshlets_flex, checkBuildBuffers(meshlets, meshlet_vertices, meshlet_triangles, indices.len, max_vertices, min_triangles, max_triangles));
+    try failure_.held(failure, .build_meshlets_flex, check.range(cone_weight >= 0 and cone_weight <= 1));
+    try failure_.held(failure, .build_meshlets_flex, check.atLeast(split_factor, 0));
     try failure_.bounded(failure, .build_meshlets_flex, indices, vertices.len);
     const n = shim.zmeshopt_shim_buildMeshletsFlex(cone_weight, split_factor, meshlets.ptr, meshlet_vertices.ptr, meshlet_triangles.ptr, indices.ptr, indices.len, contract.floatPtr(V, vertices), vertices.len, @sizeOf(V), max_vertices, min_triangles, max_triangles);
     return meshlets[0..n];
 }
 
 /// Meshlet builder optimizing cluster subdivision for raytracing;
-/// `fill_weight` trades cluster fill for SAH quality (0.5 is a safe default).
+/// `fill_weight`, 0 or more, trades cluster fill for SAH quality (0.5 is a
+/// safe default).
 pub fn buildMeshletsSpatial(comptime V: type, meshlets: []Meshlet, meshlet_vertices: []u32, meshlet_triangles: []u8, indices: []const u32, vertices: []const V, max_vertices: usize, min_triangles: usize, max_triangles: usize, fill_weight: f32, failure: *failure_.Failure) failure_.Error![]Meshlet {
     contract.checkVertex(V, 3);
     try failure_.held(failure, .build_meshlets_spatial, checkBuildBuffers(meshlets, meshlet_vertices, meshlet_triangles, indices.len, max_vertices, min_triangles, max_triangles));
+    try failure_.held(failure, .build_meshlets_spatial, check.atLeast(fill_weight, 0));
     try failure_.bounded(failure, .build_meshlets_spatial, indices, vertices.len);
     const n = shim.zmeshopt_shim_buildMeshletsSpatial(fill_weight, meshlets.ptr, meshlet_vertices.ptr, meshlet_triangles.ptr, indices.ptr, indices.len, contract.floatPtr(V, vertices), vertices.len, @sizeOf(V), max_vertices, min_triangles, max_triangles);
     return meshlets[0..n];
 }
 
 /// Reorders one meshlet's vertices and triangles for locality; pass the
-/// slices `vertexSlice`/`triangleSlice` produce.
+/// slices `vertexSlice`/`triangleSlice` produce, at most 256 vertices and
+/// 512 triangles.
 pub fn optimizeMeshlet(meshlet_vertices: []u32, meshlet_triangles: []u8, failure: *failure_.Failure) failure_.Error!void {
-    try failure_.held(failure, .optimize_meshlet, check.triangles(meshlet_triangles.len));
+    try failure_.held(failure, .optimize_meshlet, checkMeshlet(meshlet_vertices.len, meshlet_triangles.len));
     try failure_.bounded(failure, .optimize_meshlet, meshlet_triangles, meshlet_vertices.len);
     c.meshopt_optimizeMeshlet(meshlet_vertices.ptr, meshlet_triangles.ptr, meshlet_triangles.len / 3, meshlet_vertices.len);
 }
@@ -120,7 +134,7 @@ pub fn optimizeMeshlet(meshlet_vertices: []u32, meshlet_triangles: []u8, failure
 /// codec sweet spot). Levels >= 1 may rotate triangle corners, which changes
 /// the provoking vertex and affects OMM data.
 pub fn optimizeMeshletLevel(meshlet_vertices: []u32, meshlet_triangles: []u8, level: u4, failure: *failure_.Failure) failure_.Error!void {
-    try failure_.held(failure, .optimize_meshlet_level, check.triangles(meshlet_triangles.len));
+    try failure_.held(failure, .optimize_meshlet_level, checkMeshlet(meshlet_vertices.len, meshlet_triangles.len));
     try failure_.held(failure, .optimize_meshlet_level, check.range(level <= 9));
     try failure_.bounded(failure, .optimize_meshlet_level, meshlet_triangles, meshlet_vertices.len);
     c.meshopt_optimizeMeshletLevel(meshlet_vertices.ptr, meshlet_vertices.len, meshlet_triangles.ptr, meshlet_triangles.len / 3, level);
@@ -137,10 +151,11 @@ pub fn computeClusterBounds(comptime V: type, indices: []const u32, vertices: []
 }
 
 /// Bounding volumes for a built meshlet: pass the slices
-/// `vertexSlice`/`triangleSlice` produce and the whole mesh's vertices.
+/// `vertexSlice`/`triangleSlice` produce, at most 512 triangles, and the
+/// whole mesh's vertices.
 pub fn computeMeshletBounds(comptime V: type, meshlet_vertices: []const u32, meshlet_triangles: []const u8, vertices: []const V, failure: *failure_.Failure) failure_.Error!Bounds {
     contract.checkVertex(V, 3);
-    try failure_.held(failure, .compute_meshlet_bounds, check.triangles(meshlet_triangles.len));
+    try failure_.held(failure, .compute_meshlet_bounds, checkMeshlet(0, meshlet_triangles.len));
     try failure_.bounded(failure, .compute_meshlet_bounds, meshlet_vertices, vertices.len);
     try failure_.bounded(failure, .compute_meshlet_bounds, meshlet_triangles, meshlet_vertices.len);
     return c.meshopt_computeMeshletBounds(meshlet_vertices.ptr, meshlet_triangles.ptr, meshlet_triangles.len / 3, contract.floatPtr(V, vertices), vertices.len, @sizeOf(V));
@@ -157,13 +172,34 @@ pub fn computeSphereBounds(comptime V: type, positions: []const V, radii: ?[]con
 
 /// Extracts meshlet-local vertex and triangle indices from absolute cluster
 /// indices, such that `vertices[triangles[i]] == indices[i]`; returns the
-/// unique vertex count (up to 256; `indices.len / 3 <= 512`).
+/// unique vertex count. `indices.len / 3` is at most 512, and more than 256
+/// different indices are refused.
 pub fn extractMeshletIndices(vertices: []u32, triangles: []u8, indices: []const u32, failure: *failure_.Failure) failure_.Error!usize {
     try failure_.held(failure, .extract_meshlet_indices, check.triangles(indices.len));
     try failure_.held(failure, .extract_meshlet_indices, check.range(indices.len / 3 <= 512));
     try failure_.held(failure, .extract_meshlet_indices, check.room(vertices.len, @min(indices.len, 256)));
     try failure_.held(failure, .extract_meshlet_indices, check.room(triangles.len, indices.len));
+    if (indices.len > 256) try failure_.held(failure, .extract_meshlet_indices, check.range(fewDifferent(indices)));
     return c.meshopt_extractMeshletIndices(vertices.ptr, triangles.ptr, indices.ptr, indices.len);
+}
+
+/// Whether at most 256 of `indices`, themselves at most 512 triangles, are
+/// different: upstream numbers each in a table of 256 (meshletutils.cpp).
+fn fewDifferent(indices: []const u32) bool {
+    const slots = 1024;
+    var seen: [slots]u32 = undefined;
+    var used: std.bit_set.Static(slots) = .empty;
+    var different: usize = 0;
+    for (indices) |index| {
+        var at: usize = (index *% 0x9e3779b1) >> 22;
+        while (used.isSet(at) and seen[at] != index) at = (at + 1) % slots;
+        if (used.isSet(at)) continue;
+        if (different == 256) return false;
+        used.set(at);
+        seen[at] = index;
+        different += 1;
+    }
+    return true;
 }
 
 /// A tetrahedron fan mesh big enough to split into several meshlets.
@@ -334,6 +370,9 @@ test "a meshlet triangle past the meshlet's vertices is refused, naming its posi
     var triangles = [_]u8{ 0, 1, 3 };
     try std.testing.expectError(error.OutOfRange, optimizeMeshlet(storage[0..3], &triangles, &failure));
     try std.testing.expectEqualSlices(failure_.Frame, &.{.{ .call = .optimize_meshlet, .reason = .index_out_of_range, .at = 2 }}, failure.frames());
+    failure = .{};
+    try std.testing.expectError(error.OutOfRange, optimizeMeshletLevel(storage[0..3], &triangles, 1, &failure));
+    try std.testing.expectEqual(@as(u64, 2), failure.frames()[0].at);
 }
 
 test "a meshlet vertex past the vertices is refused, naming its position" {
@@ -341,4 +380,90 @@ test "a meshlet vertex past the vertices is refused, naming its position" {
     const storage = [_][3]f32{ .{ 0, 0, 0 }, .{ 1, 0, 0 }, .{ 0, 1, 0 }, .{ 1, 1, 0 } };
     try std.testing.expectError(error.OutOfRange, computeMeshletBounds([3]f32, &.{ 0, 3, 1 }, &.{ 0, 1, 2 }, storage[0..3], &failure));
     try std.testing.expectEqualSlices(failure_.Frame, &.{.{ .call = .compute_meshlet_bounds, .reason = .index_out_of_range, .at = 1 }}, failure.frames());
+}
+
+/// `corners` corners over `vertices` vertices, every vertex named.
+fn fillCorners(comptime T: type, corners: []T, vertices: usize) void {
+    for (corners, 0..) |*corner, i| corner.* = @intCast(i % vertices);
+}
+
+test "a meshlet past upstream's limits is refused, and one at them is not" {
+    var failure: failure_.Failure = .{};
+    const positions: [257][3]f32 = @splat(.{ 0, 1, 2 });
+    var vertices: [257]u32 = undefined;
+    fillCorners(u32, &vertices, 257);
+    var triangles: [513 * 3]u8 = undefined;
+    fillCorners(u8, &triangles, 256);
+
+    try optimizeMeshlet(vertices[0..256], triangles[0 .. 512 * 3], &failure);
+    try optimizeMeshletLevel(vertices[0..256], triangles[0 .. 512 * 3], 9, &failure);
+    _ = try computeMeshletBounds([3]f32, vertices[0..256], triangles[0 .. 512 * 3], &positions, &failure);
+
+    try std.testing.expectError(error.OutOfRange, optimizeMeshlet(&vertices, triangles[0..3], &failure));
+    try std.testing.expectError(error.OutOfRange, optimizeMeshlet(vertices[0..256], &triangles, &failure));
+    failure = .{};
+    try std.testing.expectError(error.OutOfRange, optimizeMeshletLevel(&vertices, triangles[0..3], 1, &failure));
+    try std.testing.expectError(error.OutOfRange, optimizeMeshletLevel(vertices[0..256], &triangles, 1, &failure));
+    failure = .{};
+    try std.testing.expectError(error.OutOfRange, computeMeshletBounds([3]f32, vertices[0..256], &triangles, &positions, &failure));
+}
+
+test "a cluster of more than 256 vertices or 512 triangles is refused" {
+    var failure: failure_.Failure = .{};
+    const positions: [257][3]f32 = @splat(.{ 0, 1, 2 });
+    var corners: [513 * 3]u32 = undefined;
+    var vertices: [257]u32 = undefined;
+    var triangles: [513 * 3]u8 = undefined;
+    fillCorners(u32, &corners, 256);
+    try std.testing.expectEqual(@as(usize, 256), try extractMeshletIndices(&vertices, &triangles, corners[0 .. 512 * 3], &failure));
+    try std.testing.expectError(error.OutOfRange, extractMeshletIndices(&vertices, &triangles, &corners, &failure));
+    try std.testing.expectError(error.OutOfRange, computeClusterBounds([3]f32, &corners, &positions, &failure));
+    fillCorners(u32, &corners, 257);
+    try std.testing.expectError(error.OutOfRange, extractMeshletIndices(&vertices, &triangles, corners[0..258], &failure));
+}
+
+test fewDifferent {
+    // Values that share a slot are told apart.
+    var indices: [512 * 3]u32 = undefined;
+    for (&indices, 0..) |*index, i| index.* = @intCast((i % 256) << 22);
+    try std.testing.expect(fewDifferent(&indices));
+    indices[1535] = 1;
+    try std.testing.expect(!fewDifferent(&indices));
+}
+
+test "a builder's weight outside its range is refused, NaN among them" {
+    var failure: failure_.Failure = .{};
+    const mesh = testMesh();
+    var meshlets: [128]Meshlet = undefined;
+    var vertices: [mesh.indices.len]u32 = undefined;
+    var triangles: [mesh.indices.len]u8 = undefined;
+    for ([_]f32{ -0.5, 1.5, std.math.nan(f32) }) |bad| {
+        failure = .{};
+        try std.testing.expectError(error.OutOfRange, buildMeshlets([3]f32, &meshlets, &vertices, &triangles, &mesh.indices, &mesh.vertices, 16, 8, bad, &failure));
+        try std.testing.expectError(error.OutOfRange, buildMeshletsFlex([3]f32, &meshlets, &vertices, &triangles, &mesh.indices, &mesh.vertices, 16, 8, 8, bad, 0, &failure));
+    }
+    for ([_]f32{ -0.5, std.math.nan(f32) }) |bad| {
+        failure = .{};
+        try std.testing.expectError(error.OutOfRange, buildMeshletsFlex([3]f32, &meshlets, &vertices, &triangles, &mesh.indices, &mesh.vertices, 16, 8, 8, 0, bad, &failure));
+        try std.testing.expectError(error.OutOfRange, buildMeshletsSpatial([3]f32, &meshlets, &vertices, &triangles, &mesh.indices, &mesh.vertices, 16, 8, 8, bad, &failure));
+    }
+}
+
+test "a builder limit upstream does not take is refused" {
+    const mesh = testMesh();
+    var meshlets: [256]Meshlet = undefined;
+    var vertices: [mesh.indices.len]u32 = undefined;
+    var triangles: [mesh.indices.len]u8 = undefined;
+    const Limits = struct { vertices: usize = 16, min: usize = 8, max: usize = 8 };
+    for ([_]Limits{ .{ .vertices = 2 }, .{ .vertices = 257 }, .{ .min = 0, .max = 0 }, .{ .min = 513, .max = 513 } }) |bad| {
+        var failure: failure_.Failure = .{};
+        try std.testing.expectError(error.OutOfRange, buildMeshletsBound(mesh.indices.len, bad.vertices, bad.max, &failure));
+        try std.testing.expectError(error.OutOfRange, buildMeshletsScan(&meshlets, &vertices, &triangles, &mesh.indices, mesh.vertices.len, bad.vertices, bad.max, &failure));
+        try std.testing.expectError(error.OutOfRange, buildMeshlets([3]f32, &meshlets, &vertices, &triangles, &mesh.indices, &mesh.vertices, bad.vertices, bad.max, 0, &failure));
+    }
+    for ([_]Limits{ .{ .vertices = 2 }, .{ .vertices = 257 }, .{ .min = 0 }, .{ .min = 9 }, .{ .max = 513 } }) |bad| {
+        var failure: failure_.Failure = .{};
+        try std.testing.expectError(error.OutOfRange, buildMeshletsFlex([3]f32, &meshlets, &vertices, &triangles, &mesh.indices, &mesh.vertices, bad.vertices, bad.min, bad.max, 0, 0, &failure));
+        try std.testing.expectError(error.OutOfRange, buildMeshletsSpatial([3]f32, &meshlets, &vertices, &triangles, &mesh.indices, &mesh.vertices, bad.vertices, bad.min, bad.max, 0, &failure));
+    }
 }
