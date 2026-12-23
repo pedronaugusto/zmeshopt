@@ -221,6 +221,7 @@ test version {
 }
 
 test {
+    _ = @import("testing/arguments.zig");
     _ = @import("testing/abi.zig");
     _ = @import("testing/canary.zig");
     _ = @import("testing/fuzz.zig");
