@@ -27,9 +27,10 @@ pub fn optimizeVertexCacheStrip(destination: []u32, indices: []const u32, vertex
 }
 
 /// Vertex cache optimizer for FIFO caches: ~3x faster, inferior results.
-/// `cache_size` should be below the actual GPU cache size.
+/// `cache_size`, at least 3, should be below the actual GPU cache size.
 pub fn optimizeVertexCacheFifo(destination: []u32, indices: []const u32, vertex_count: usize, cache_size: u32, failure: *failure_.Failure) failure_.Error!void {
     try failure_.held(failure, .optimize_vertex_cache_fifo, check.triangles(indices.len));
+    try failure_.held(failure, .optimize_vertex_cache_fifo, check.range(cache_size >= 3));
     try failure_.held(failure, .optimize_vertex_cache_fifo, check.room(destination.len, indices.len));
     try failure_.bounded(failure, .optimize_vertex_cache_fifo, indices, vertex_count);
     c.meshopt_optimizeVertexCacheFifo(destination.ptr, indices.ptr, indices.len, vertex_count, cache_size);
@@ -127,4 +128,80 @@ test "an index past the vertex count is refused, naming its position" {
     var destination: [6]u32 = undefined;
     try std.testing.expectError(error.OutOfRange, optimizeVertexCache(&destination, &.{ 0, 1, 2, 2, 1, 3 }, 3, &failure));
     try std.testing.expectEqualSlices(failure_.Frame, &.{.{ .call = .optimize_vertex_cache, .reason = .index_out_of_range, .at = 5 }}, failure.frames());
+}
+
+/// Vertex shader runs per triangle under a FIFO cache of `size`.
+fn misses(indices: []const u32, size: usize) usize {
+    var fifo: [32]?u32 = @splat(null);
+    var at: usize = 0;
+    var count: usize = 0;
+    for (indices) |index| {
+        for (fifo[0..size]) |held| {
+            if (held == index) break;
+        } else {
+            fifo[at] = index;
+            at = (at + 1) % size;
+            count += 1;
+        }
+    }
+    return count;
+}
+
+/// An 8 by 8 grid's triangles in an order no cache helps with, and the same
+/// ones sorted.
+const scattered = struct {
+    const vertex_count = 81;
+
+    fn indices() [384]u32 {
+        var result: [384]u32 = undefined;
+        for (0..128) |i| {
+            const t = (i * 37) % 128;
+            const at: u32 = @intCast(t / 2 / 8 * 9 + (t / 2) % 8);
+            result[i * 3 ..][0..3].* = if (t % 2 == 0) .{ at, at + 1, at + 9 } else .{ at + 1, at + 10, at + 9 };
+        }
+        return result;
+    }
+
+    fn sorted(list: [384]u32) [128][3]u32 {
+        var triangles: [128][3]u32 = undefined;
+        for (&triangles, 0..) |*t, i| {
+            t.* = list[i * 3 ..][0..3].*;
+            // Turned until the least corner is first, which keeps the winding.
+            while (t[0] > t[1] or t[0] > t[2]) t.* = .{ t[1], t[2], t[0] };
+        }
+        std.mem.sort([3]u32, &triangles, {}, struct {
+            fn less(_: void, a: [3]u32, b: [3]u32) bool {
+                return std.mem.order(u32, &a, &b) == .lt;
+            }
+        }.less);
+        return triangles;
+    }
+};
+
+test optimizeVertexCacheFifo {
+    var failure: failure_.Failure = .{};
+    const indices = scattered.indices();
+    var ordered: [indices.len]u32 = undefined;
+    try optimizeVertexCacheFifo(&ordered, &indices, scattered.vertex_count, 16, &failure);
+    // The same triangles, wound the same way, in an order such a cache holds.
+    try std.testing.expectEqual(scattered.sorted(indices), scattered.sorted(ordered));
+    try std.testing.expect(misses(&indices, 16) > 128 * 2);
+    try std.testing.expect(misses(&ordered, 16) < 128);
+    try std.testing.expectError(error.OutOfRange, optimizeVertexCacheFifo(&ordered, &indices, scattered.vertex_count, 2, &failure));
+}
+
+test optimizeVertexCacheStrip {
+    const stripify = @import("stripify.zig");
+    var failure: failure_.Failure = .{};
+    const indices = scattered.indices();
+    var ordered: [indices.len]u32 = undefined;
+    try optimizeVertexCacheStrip(&ordered, &indices, scattered.vertex_count, &failure);
+    try std.testing.expectEqual(scattered.sorted(indices), scattered.sorted(ordered));
+    // What it is for: shorter strips than the plain optimizer's order gives.
+    var plain: [indices.len]u32 = undefined;
+    try optimizeVertexCache(&plain, &indices, scattered.vertex_count, &failure);
+    var strip: [indices.len / 3 * 5]u32 = undefined;
+    const from_plain = (try stripify.stripify(&strip, &plain, scattered.vertex_count, 0, &failure)).len;
+    const from_ordered = (try stripify.stripify(&strip, &ordered, scattered.vertex_count, 0, &failure)).len;
+    try std.testing.expect(from_ordered < from_plain);
 }

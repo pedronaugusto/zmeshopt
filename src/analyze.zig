@@ -17,9 +17,11 @@ pub const OverdrawStatistics = c.OverdrawStatistics;
 pub const CoverageStatistics = c.CoverageStatistics;
 
 /// Vertex transform cache statistics under a simplified FIFO model.
-/// `warp_size` and `primgroup_size` may be 0 to skip those models.
+/// `cache_size` is at least 3, and `warp_size` too unless it is 0, which
+/// skips that model, as a `primgroup_size` of 0 skips its own.
 pub fn analyzeVertexCache(indices: []const u32, vertex_count: usize, cache_size: u32, warp_size: u32, primgroup_size: u32, failure: *failure_.Failure) failure_.Error!VertexCacheStatistics {
     try failure_.held(failure, .analyze_vertex_cache, check.triangles(indices.len));
+    try failure_.held(failure, .analyze_vertex_cache, check.range(cache_size >= 3 and (warp_size == 0 or warp_size >= 3)));
     try failure_.bounded(failure, .analyze_vertex_cache, indices, vertex_count);
     return c.meshopt_analyzeVertexCache(indices.ptr, indices.len, vertex_count, cache_size, warp_size, primgroup_size);
 }
@@ -88,4 +90,11 @@ test analyzeCoverage {
     const indices = [_]u32{ 0, 1, 2, 2, 1, 3 };
     const stats = try analyzeCoverage([3]f32, &indices, &vertices, &failure);
     try std.testing.expectApproxEqAbs(@as(f32, 1.0), stats.coverage[2], 0.05);
+}
+
+test "a cache or a warp too small for a triangle is refused" {
+    var failure: failure_.Failure = .{};
+    try std.testing.expectError(error.OutOfRange, analyzeVertexCache(&.{ 0, 1, 2 }, 3, 2, 0, 0, &failure));
+    try std.testing.expectError(error.OutOfRange, analyzeVertexCache(&.{ 0, 1, 2 }, 3, 16, 2, 0, &failure));
+    _ = try analyzeVertexCache(&.{ 0, 1, 2 }, 3, 3, 3, 1, &failure);
 }
