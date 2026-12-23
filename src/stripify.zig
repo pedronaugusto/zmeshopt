@@ -25,6 +25,7 @@ pub fn stripify(destination: []u32, indices: []const u32, vertex_count: usize, r
 /// Worst-case output size for `stripify`.
 pub fn stripifyBound(index_count: usize, failure: *failure_.Failure) failure_.Error!usize {
     try failure_.held(failure, .stripify_bound, check.triangles(index_count));
+    try failure_.held(failure, .stripify_bound, check.countable(index_count, 2)); // 5 indices a triangle
     return c.meshopt_stripifyBound(index_count);
 }
 
@@ -33,7 +34,7 @@ pub fn stripifyBound(index_count: usize, failure: *failure_.Failure) failure_.Er
 /// `unstripifyBound`.
 pub fn unstripify(destination: []u32, indices: []const u32, restart_index: u32, failure: *failure_.Failure) failure_.Error![]u32 {
     try failure_.held(failure, .unstripify, check.apart(destination, indices));
-    const bound = unstripifyBound(indices.len);
+    const bound = try unstripifyBound(indices.len, failure);
     try failure_.held(failure, .unstripify, check.room(destination.len, bound));
     if (bound == 0) return destination[0..0]; // as in `stripify`
     const n = c.meshopt_unstripify(destination.ptr, indices.ptr, indices.len, restart_index);
@@ -41,7 +42,8 @@ pub fn unstripify(destination: []u32, indices: []const u32, restart_index: u32, 
 }
 
 /// Worst-case output size for `unstripify`.
-pub fn unstripifyBound(index_count: usize) usize {
+pub fn unstripifyBound(index_count: usize, failure: *failure_.Failure) failure_.Error!usize {
+    try failure_.held(failure, .unstripify_bound, check.countable(index_count, 3));
     // Fewer than three hold no triangle, where upstream's formula wraps.
     return if (index_count < 3) 0 else c.meshopt_unstripifyBound(index_count);
 }
@@ -104,8 +106,8 @@ test "a list with less room than its strip may fill is refused" {
 test "a strip too short for a triangle has none" {
     var failure: failure_.Failure = .{};
     for (0..3) |n| {
-        try std.testing.expectEqual(@as(usize, 0), unstripifyBound(n));
+        try std.testing.expectEqual(@as(usize, 0), try unstripifyBound(n, &failure));
         try std.testing.expectEqual(@as(usize, 0), (try unstripify(&.{}, ([_]u32{ 5, 6 })[0..@min(n, 2)], 0, &failure)).len);
     }
-    try std.testing.expectEqual(@as(usize, 3), unstripifyBound(3));
+    try std.testing.expectEqual(@as(usize, 3), try unstripifyBound(3, &failure));
 }

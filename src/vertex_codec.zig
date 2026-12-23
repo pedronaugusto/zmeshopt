@@ -6,6 +6,7 @@
 
 const std = @import("std");
 const aegis = @import("aegis");
+const check = @import("check.zig");
 const failure_ = @import("failure.zig");
 const c = @import("c.zig").vertex_codec;
 
@@ -33,8 +34,9 @@ pub fn encodeVertexBuffer(comptime V: type, buffer: []u8, vertices: []const V, f
 
 /// Worst-case encoded size for `encodeVertexBuffer` on `vertex_count`
 /// vertices of type `V`.
-pub fn encodeVertexBufferBound(comptime V: type, vertex_count: usize) usize {
+pub fn encodeVertexBufferBound(comptime V: type, vertex_count: usize, failure: *failure_.Failure) failure_.Error!usize {
     checkCodecVertex(V);
+    try failure_.held(failure, .encode_vertex_buffer_bound, check.countable(vertex_count, 2 * @sizeOf(V))); // the bytes and a control for each run of them
     return c.meshopt_encodeVertexBufferBound(vertex_count, @sizeOf(V));
 }
 
@@ -82,7 +84,7 @@ test encodeVertexBuffer {
     };
     var buffer: [256]u8 = undefined;
     const encoded = try encodeVertexBuffer(Vertex, &buffer, &vertices, &failure);
-    try std.testing.expect(encoded.len <= encodeVertexBufferBound(Vertex, vertices.len));
+    try std.testing.expect(encoded.len <= try encodeVertexBufferBound(Vertex, vertices.len, &failure));
 
     var decoded: [3]Vertex = undefined;
     try decodeVertexBuffer(Vertex, &decoded, .init(encoded), &failure);

@@ -185,3 +185,34 @@ test "a mesh too small to divide by is refused by every call that would" {
     var v: [3]P = .{ .{ 0, 0, 0 }, .{ 1e-37, 0, 0 }, .{ 0, 1e-37, 0 } };
     try expectPlaced(&v, .out_of_range, 0);
 }
+
+test "a bound past what a usize holds is refused, and no bound is below a smaller count's" {
+    var failure: zmeshopt.Failure = .{};
+    const V = [64]u32;
+    var last: [6]usize = @splat(0);
+    var refused: [6]bool = @splat(false);
+    // Every power of two, as a whole number of triangles.
+    for (0..@bitSizeOf(usize)) |bit| {
+        const count = (@as(usize, 1) << @intCast(bit)) / 3 * 3; // safe: below the bits of a usize
+        const bounds = [6]zmeshopt.Error!usize{
+            zmeshopt.encodeIndexBufferBound(count, std.math.maxInt(u32), &failure),
+            zmeshopt.encodeIndexSequenceBound(count, std.math.maxInt(u32), &failure),
+            zmeshopt.encodeVertexBufferBound(V, count, &failure),
+            zmeshopt.stripifyBound(count, &failure),
+            zmeshopt.unstripifyBound(count, &failure),
+            zmeshopt.buildMeshletsBound(count, 3, 1, &failure),
+        };
+        for (bounds, &last, &refused, 0..) |bound, *before, *was, i| {
+            errdefer std.log.err("bound {d} of {d}", .{ i, count });
+            if (bound) |size| {
+                try std.testing.expect(!was.* and size >= before.* and size >= count / 3);
+                before.* = size;
+            } else |err| {
+                try std.testing.expectEqual(error.OutOfRange, err);
+                was.* = true;
+            }
+        }
+    }
+    try std.testing.expectError(error.OutOfRange, zmeshopt.encodeMeshletBound(257, 1, &failure));
+    try std.testing.expectError(error.OutOfRange, zmeshopt.encodeMeshletBound(1, 257, &failure));
+}

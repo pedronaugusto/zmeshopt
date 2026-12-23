@@ -82,7 +82,7 @@ test "a compressed glTF asset round-trips through zcgltf" {
     //    older of the two the decoder reads; the round trip holds for both.
     var filtered: [3][3]u32 = undefined;
     try zmeshopt.encodeFilterExp([3]u32, &filtered, 16, @as([*]const f32, @ptrCast(&positions))[0 .. 3 * 3], .separate, &failure);
-    const vertex_buffer = try gpa.alloc(u8, zmeshopt.encodeVertexBufferBound([3]u32, filtered.len));
+    const vertex_buffer = try gpa.alloc(u8, try zmeshopt.encodeVertexBufferBound([3]u32, filtered.len, &failure));
     defer gpa.free(vertex_buffer);
     const encoded_vertices = try zmeshopt.encodeVertexBufferLevel([3]u32, vertex_buffer, &filtered, 2, .v0, &failure);
 
@@ -90,7 +90,7 @@ test "a compressed glTF asset round-trips through zcgltf" {
     defer gpa.free(index_buffer);
     const encoded_triangle = try zmeshopt.encodeIndexBuffer(index_buffer, &triangle, &failure);
 
-    const sequence_buffer = try gpa.alloc(u8, zmeshopt.encodeIndexSequenceBound(outline.len, positions.len));
+    const sequence_buffer = try gpa.alloc(u8, try zmeshopt.encodeIndexSequenceBound(outline.len, positions.len, &failure));
     defer gpa.free(sequence_buffer);
     const encoded_outline = try zmeshopt.encodeIndexSequence(sequence_buffer, &outline, &failure);
 

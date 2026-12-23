@@ -30,6 +30,14 @@ pub fn room(have: usize, need: usize) Error!void {
     if (have < need) return error.BufferTooSmall;
 }
 
+/// A count whose bound, at most `each` for one of it, a `usize` holds:
+/// upstream's bounds multiply unchecked, and one that wrapped is a size too
+/// small. `rest` is what a bound may add for a header and a block begun.
+pub fn countable(count: usize, each: usize) Error!void {
+    const rest = 1 << 16;
+    if (count > (std.math.maxInt(usize) - rest) / each) return error.OutOfRange;
+}
+
 /// Two lengths the contract ties together agree.
 pub fn same(a: usize, b: usize) Error!void {
     if (a != b) return error.LengthMismatch;
@@ -210,4 +218,11 @@ test firstRemapPast {
     const unused = std.math.maxInt(u32);
     try std.testing.expectEqual(@as(?usize, null), firstRemapPast(&.{ 1, unused, 0 }, 2));
     try std.testing.expectEqual(@as(?usize, 2), firstRemapPast(&.{ 1, unused, 2 }, 2));
+}
+
+test countable {
+    const max = std.math.maxInt(usize);
+    try countable(0, 1);
+    try countable((max - (1 << 16)) / 6, 6);
+    try std.testing.expectError(error.OutOfRange, countable((max - (1 << 16)) / 6 + 1, 6));
 }

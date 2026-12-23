@@ -61,6 +61,14 @@ argument from an untrusted mesh reaches them.
 - A cluster of no indices is refused by `partitionClusters` and
   `partitionClustersBySharing`, and an entry past `vertices` by
   `remapVertexBuffer`, however long its destination.
+- The bounds, `encodeIndexBufferBound`, `encodeIndexSequenceBound`,
+  `encodeVertexBufferBound`, `encodeMeshletBound`, `stripifyBound`,
+  `unstripifyBound` and `buildMeshletsBound`, refuse a count whose bound a
+  `usize` does not hold, as `OutOfRange`: the product wrapped, to a size too
+  small. The four that could not refuse take a `*Failure` last and return an
+  error union, and `encodeMeshletBound` refuses more than `encodeMeshlet`
+  takes. `Call` gains `encode_index_sequence_bound`, `encode_meshlet_bound`,
+  `encode_vertex_buffer_bound` and `unstripify_bound`.
 - `simplifyPoints`, `opacityMapEntrySize` and `computePositionExponent` can
   refuse: each takes a `*Failure` last and returns an error union.
 - `Stream` is a type of the idiomatic layer's own: the pointer `Stream.data`

@@ -22,8 +22,10 @@ pub fn encodeMeshlet(buffer: []u8, vertices: []const u32, triangles: []const u8,
     return buffer[0..n];
 }
 
-/// Worst-case encoded size for `encodeMeshlet`.
-pub fn encodeMeshletBound(max_vertices: usize, max_triangles: usize) usize {
+/// Worst-case encoded size for `encodeMeshlet`, whose limits these are: each
+/// at most 256.
+pub fn encodeMeshletBound(max_vertices: usize, max_triangles: usize, failure: *failure_.Failure) failure_.Error!usize {
+    try failure_.held(failure, .encode_meshlet_bound, check.range(max_vertices <= 256 and max_triangles <= 256));
     return c.meshopt_encodeMeshletBound(max_vertices, max_triangles);
 }
 
@@ -61,7 +63,7 @@ test encodeMeshlet {
     const triangles = [_]u8{ 0, 1, 2, 2, 1, 3 };
     var buffer: [256]u8 = undefined;
     const encoded = try encodeMeshlet(&buffer, &vertices, &triangles, &failure);
-    try std.testing.expect(encoded.len <= encodeMeshletBound(vertices.len, triangles.len / 3));
+    try std.testing.expect(encoded.len <= try encodeMeshletBound(vertices.len, triangles.len / 3, &failure));
 
     var decoded_vertices: [4]u32 align(4) = undefined;
     // Two triangles are 6 bytes, which the decoder writes as 8.

@@ -181,7 +181,7 @@ pub fn main(init: std.process.Init) !void {
     grid(context);
     const index_buffer = try arena.alloc(u8, try zmeshopt.encodeIndexBufferBound(index_count, vertex_count, &failure));
     context.encoded_indices = try zmeshopt.encodeIndexBuffer(index_buffer, &context.indices, &failure);
-    const vertex_buffer = try arena.alloc(u8, zmeshopt.encodeVertexBufferBound(Vertex, vertex_count));
+    const vertex_buffer = try arena.alloc(u8, try zmeshopt.encodeVertexBufferBound(Vertex, vertex_count, &failure));
     context.encoded_vertices = try zmeshopt.encodeVertexBuffer(Vertex, vertex_buffer, &context.vertices, &failure);
 
     const rows = [_]Row{

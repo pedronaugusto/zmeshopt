@@ -31,6 +31,7 @@ pub fn encodeIndexBuffer(buffer: []u8, indices: []const u32, failure: *failure_.
 /// Worst-case encoded size for `encodeIndexBuffer`.
 pub fn encodeIndexBufferBound(index_count: usize, vertex_count: usize, failure: *failure_.Failure) failure_.Error!usize {
     try failure_.held(failure, .encode_index_buffer_bound, check.triangles(index_count));
+    try failure_.held(failure, .encode_index_buffer_bound, check.countable(index_count, 6)); // 17 bytes a triangle
     return c.meshopt_encodeIndexBufferBound(index_count, vertex_count);
 }
 
@@ -68,7 +69,8 @@ pub fn encodeIndexSequence(buffer: []u8, indices: []const u32, failure: *failure
 }
 
 /// Worst-case encoded size for `encodeIndexSequence`.
-pub fn encodeIndexSequenceBound(index_count: usize, vertex_count: usize) usize {
+pub fn encodeIndexSequenceBound(index_count: usize, vertex_count: usize, failure: *failure_.Failure) failure_.Error!usize {
+    try failure_.held(failure, .encode_index_sequence_bound, check.countable(index_count, 5));
     return c.meshopt_encodeIndexSequenceBound(index_count, vertex_count);
 }
 
@@ -136,7 +138,7 @@ test encodeIndexSequence {
     const indices = [_]u32{ 4, 2, 4, 7, 1, 1 };
     var buffer: [64]u8 = undefined;
     const encoded = try encodeIndexSequence(&buffer, &indices, &failure);
-    try std.testing.expect(encoded.len <= encodeIndexSequenceBound(indices.len, 8));
+    try std.testing.expect(encoded.len <= try encodeIndexSequenceBound(indices.len, 8, &failure));
     var decoded: [6]u32 = undefined;
     try decodeIndexSequence(u32, &decoded, .init(encoded), &failure);
     try std.testing.expectEqualSlices(u32, &indices, &decoded);

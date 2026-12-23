@@ -92,6 +92,7 @@ pub fn buildMeshletsBound(index_count: usize, max_vertices: usize, max_triangles
 /// near-SIZE_MAX wrap.
 fn meshletsBound(index_count: usize, max_vertices: usize, max_triangles: usize) check.Error!usize {
     try check.triangles(index_count);
+    try check.countable(index_count, 1);
     try check.range(withinMeshletLimits(max_vertices, max_triangles, max_triangles));
     return c.meshopt_buildMeshletsBound(index_count, max_vertices, max_triangles);
 }

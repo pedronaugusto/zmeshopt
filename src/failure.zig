@@ -37,8 +37,11 @@ pub const Call = enum {
     encode_index_buffer,
     encode_index_buffer_bound,
     encode_index_sequence,
+    encode_index_sequence_bound,
     encode_meshlet,
+    encode_meshlet_bound,
     encode_vertex_buffer,
+    encode_vertex_buffer_bound,
     encode_vertex_buffer_level,
     extract_meshlet_indices,
     filter_index_buffer,
@@ -84,6 +87,7 @@ pub const Call = enum {
     stripify,
     stripify_bound,
     unstripify,
+    unstripify_bound,
 };
 
 /// Why the call refused. The last three are upstream's decoder results

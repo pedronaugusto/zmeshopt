@@ -67,7 +67,7 @@ pub fn main(init: std.process.Init) !void {
     );
 
     // 5. Compress both buffers for storage or transmission.
-    const encoded_vertices_buffer = try arena.alloc(u8, zmeshopt.encodeVertexBufferBound(Vertex, vertices.len));
+    const encoded_vertices_buffer = try arena.alloc(u8, try zmeshopt.encodeVertexBufferBound(Vertex, vertices.len, &failure));
     const encoded_vertices = try zmeshopt.encodeVertexBuffer(Vertex, encoded_vertices_buffer, vertices, &failure);
     const encoded_indices_buffer = try arena.alloc(u8, try zmeshopt.encodeIndexBufferBound(indices.len, vertices.len, &failure));
     const encoded_indices = try zmeshopt.encodeIndexBuffer(encoded_indices_buffer, indices, &failure);

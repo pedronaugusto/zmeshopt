@@ -339,22 +339,22 @@ const calls = struct {
     }
 
     pub fn encodeIndexSequenceBound(d: *Draw) !void {
-        _ = zmeshopt.encodeIndexSequenceBound(d.near(d.index_count), d.vertex_count);
+        try d.ends(zmeshopt.encodeIndexSequenceBound(d.near(d.index_count), d.vertex_count, &d.failure));
     }
 
     pub fn encodeIndexSequence(d: *Draw) !void {
         const indices = d.indices();
-        try d.ends(zmeshopt.encodeIndexSequence(d.out(u8, zmeshopt.encodeIndexSequenceBound(indices.len, d.vertex_count + 1)), indices, &d.failure));
+        try d.ends(zmeshopt.encodeIndexSequence(d.out(u8, try zmeshopt.encodeIndexSequenceBound(indices.len, d.vertex_count + 1, &d.failure)), indices, &d.failure));
     }
 
     pub fn encodeMeshletBound(d: *Draw) !void {
-        _ = zmeshopt.encodeMeshletBound(d.near(256), d.near(256));
+        try d.ends(zmeshopt.encodeMeshletBound(d.near(256), d.near(256), &d.failure));
     }
 
     pub fn encodeMeshlet(d: *Draw) !void {
         const vertices = d.below(u32, d.near(d.vertex_count), 1000);
         const triangles = d.below(u8, d.near(d.index_count), d.vertex_count);
-        try d.ends(zmeshopt.encodeMeshlet(d.out(u8, zmeshopt.encodeMeshletBound(256, 256)), vertices, triangles, &d.failure));
+        try d.ends(zmeshopt.encodeMeshlet(d.out(u8, try zmeshopt.encodeMeshletBound(256, 256, &d.failure)), vertices, triangles, &d.failure));
     }
 
     pub fn encodeVertexVersion(d: *Draw) !void {
@@ -363,17 +363,17 @@ const calls = struct {
     }
 
     pub fn encodeVertexBufferBound(d: *Draw) !void {
-        _ = zmeshopt.encodeVertexBufferBound(P, d.near(d.vertex_count));
+        try d.ends(zmeshopt.encodeVertexBufferBound(P, d.near(d.vertex_count), &d.failure));
     }
 
     pub fn encodeVertexBuffer(d: *Draw) !void {
         const vertices = d.vertices();
-        try d.ends(zmeshopt.encodeVertexBuffer(P, d.out(u8, zmeshopt.encodeVertexBufferBound(P, vertices.len)), vertices, &d.failure));
+        try d.ends(zmeshopt.encodeVertexBuffer(P, d.out(u8, try zmeshopt.encodeVertexBufferBound(P, vertices.len, &d.failure)), vertices, &d.failure));
     }
 
     pub fn encodeVertexBufferLevel(d: *Draw) !void {
         const vertices = d.vertices();
-        try d.ends(zmeshopt.encodeVertexBufferLevel(P, d.out(u8, zmeshopt.encodeVertexBufferBound(P, vertices.len)), vertices, gen.int(d.s, u2), if (gen.boolean(d.s)) gen.enumValue(d.s, zmeshopt.VertexCodecVersion) else null, &d.failure));
+        try d.ends(zmeshopt.encodeVertexBufferLevel(P, d.out(u8, try zmeshopt.encodeVertexBufferBound(P, vertices.len, &d.failure)), vertices, gen.int(d.s, u2), if (gen.boolean(d.s)) gen.enumValue(d.s, zmeshopt.VertexCodecVersion) else null, &d.failure));
     }
 
     pub fn decodeFilterOct(d: *Draw) !void {
@@ -472,7 +472,7 @@ const calls = struct {
     }
 
     pub fn unstripifyBound(d: *Draw) !void {
-        _ = zmeshopt.unstripifyBound(d.near(d.index_count));
+        try d.ends(zmeshopt.unstripifyBound(d.near(d.index_count), &d.failure));
     }
 
     pub fn unstripify(d: *Draw) !void {
