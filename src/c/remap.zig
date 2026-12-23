@@ -47,7 +47,7 @@ pub extern fn meshopt_remapIndexBuffer(destination: [*]u32, indices: ?[*]const u
 /// The first `vertex_size` bytes of each vertex are the equality key.
 pub extern fn meshopt_filterIndexBuffer(destination: [*]u32, indices: [*]const u32, index_count: usize, vertices: *const anyopaque, vertex_count: usize, vertex_size: usize, vertex_stride: usize) usize;
 
-/// EXPERIMENTAL upstream: `meshopt_filterIndexBuffer` over multiple streams
+/// `meshopt_filterIndexBuffer` over multiple streams
 /// (`stream_count` must be <= 16).
 pub extern fn meshopt_filterIndexBufferMulti(destination: [*]u32, indices: [*]const u32, index_count: usize, vertex_count: usize, streams: [*]const Stream, stream_count: usize) usize;
 

@@ -49,7 +49,6 @@ const quantize_area = @import("quantize.zig");
 const memory_area = @import("memory.zig");
 
 // Shared value types, re-exported from their declaring modules.
-pub const Stream = c.remap.Stream;
 pub const RemapCallback = c.remap.RemapCallback;
 pub const EncodeExpMode = c.encode_filters.EncodeExpMode;
 pub const SimplifyOptions = c.simplify.SimplifyOptions;
@@ -75,6 +74,7 @@ pub const NormalOptions = normals_area.NormalOptions;
 pub const RemeshResolution = remesh_area.Resolution;
 pub const RemeshTriangle = remesh_area.Triangle;
 pub const AlphaTexture = opacity_area.AlphaTexture;
+pub const Stream = remap_area.Stream;
 
 // Indexing and remapping.
 pub const generateVertexRemap = remap_area.generateVertexRemap;
