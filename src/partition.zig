@@ -15,11 +15,11 @@ const contract = @import("contract.zig");
 /// share vertices or sit close together; writes each cluster's partition id
 /// to `destination` and returns the partition count. `cluster_indices` holds
 /// every cluster's vertex indices sequentially, `cluster_index_counts` each
-/// cluster's length. Partitions can end up smaller or larger than
-/// `target_partition_size` (up to target + target/3).
+/// cluster's length, 1 or more. Partitions can end up smaller or larger than
+/// `target_partition_size`, 1 or more (up to target + target/3).
 pub fn partitionClusters(comptime V: type, destination: []u32, cluster_indices: []const u32, cluster_index_counts: []const u32, vertices: []const V, target_partition_size: usize, failure: *failure_.Failure) failure_.Error!usize {
     contract.checkVertex(V, 3);
-    try failure_.held(failure, .partition_clusters, checkClusters(destination, cluster_indices, cluster_index_counts));
+    try failure_.held(failure, .partition_clusters, checkClusters(destination, cluster_indices, cluster_index_counts, target_partition_size));
     try failure_.bounded(failure, .partition_clusters, cluster_indices, vertices.len);
     return c.meshopt_partitionClusters(destination.ptr, cluster_indices.ptr, cluster_indices.len, cluster_index_counts.ptr, cluster_index_counts.len, contract.floatPtr(V, vertices), vertices.len, @sizeOf(V), target_partition_size);
 }
@@ -27,16 +27,21 @@ pub fn partitionClusters(comptime V: type, destination: []u32, cluster_indices: 
 /// `partitionClusters` without positions: only vertex sharing groups
 /// clusters. `vertex_count` still bounds every cluster index.
 pub fn partitionClustersBySharing(destination: []u32, cluster_indices: []const u32, cluster_index_counts: []const u32, vertex_count: usize, target_partition_size: usize, failure: *failure_.Failure) failure_.Error!usize {
-    try failure_.held(failure, .partition_clusters_by_sharing, checkClusters(destination, cluster_indices, cluster_index_counts));
+    try failure_.held(failure, .partition_clusters_by_sharing, checkClusters(destination, cluster_indices, cluster_index_counts, target_partition_size));
     try failure_.bounded(failure, .partition_clusters_by_sharing, cluster_indices, vertex_count);
     return c.meshopt_partitionClusters(destination.ptr, cluster_indices.ptr, cluster_indices.len, cluster_index_counts.ptr, cluster_index_counts.len, null, vertex_count, 0, target_partition_size);
 }
 
-fn checkClusters(destination: []u32, cluster_indices: []const u32, cluster_index_counts: []const u32) check.Error!void {
+fn checkClusters(destination: []u32, cluster_indices: []const u32, cluster_index_counts: []const u32, target_partition_size: usize) check.Error!void {
+    try check.range(target_partition_size > 0);
     try check.room(destination.len, cluster_index_counts.len);
-    var total: usize = 0;
-    for (cluster_index_counts) |n| total += n;
-    try check.same(total, cluster_indices.len);
+    var left = cluster_indices.len;
+    for (cluster_index_counts) |n| {
+        try check.range(n > 0);
+        if (n > left) return check.same(n, left);
+        left -= n;
+    }
+    try check.same(left, 0);
 }
 
 test partitionClusters {
@@ -73,4 +78,29 @@ test "a cluster index past the vertex count is refused, naming its position" {
     var destination: [1]u32 = undefined;
     try std.testing.expectError(error.OutOfRange, partitionClustersBySharing(&destination, &.{ 0, 1, 2, 2, 1, 4 }, &.{6}, 4, 1, &failure));
     try std.testing.expectEqualSlices(failure_.Frame, &.{.{ .call = .partition_clusters_by_sharing, .reason = .index_out_of_range, .at = 5 }}, failure.frames());
+}
+
+test "partitions of no clusters are refused" {
+    var failure: failure_.Failure = .{};
+    const vertices = [_][3]f32{ .{ 0, 0, 0 }, .{ 1, 0, 0 }, .{ 0, 1, 0 } };
+    var destination: [1]u32 = undefined;
+    try std.testing.expectError(error.OutOfRange, partitionClusters([3]f32, &destination, &.{ 0, 1, 2 }, &.{3}, &vertices, 0, &failure));
+    try std.testing.expectError(error.OutOfRange, partitionClustersBySharing(&destination, &.{ 0, 1, 2 }, &.{3}, 3, 0, &failure));
+}
+
+test "a cluster of no indices is refused" {
+    var failure: failure_.Failure = .{};
+    const vertices = [_][3]f32{ .{ 0, 0, 0 }, .{ 1, 0, 0 }, .{ 0, 1, 0 } };
+    var destination: [2]u32 = undefined;
+    try std.testing.expectError(error.OutOfRange, partitionClusters([3]f32, &destination, &.{ 0, 1, 2 }, &.{ 3, 0 }, &vertices, 1, &failure));
+    try std.testing.expectError(error.OutOfRange, partitionClustersBySharing(&destination, &.{ 0, 1, 2 }, &.{ 0, 3 }, 3, 1, &failure));
+}
+
+test "cluster lengths that do not add up to the indices are refused" {
+    var failure: failure_.Failure = .{};
+    var destination: [2]u32 = undefined;
+    for ([_][2]u32{ .{ 3, 1 }, .{ 1, 1 }, .{ 0xffffffff, 4 } }) |lengths| {
+        failure = .{};
+        try std.testing.expectError(error.LengthMismatch, partitionClustersBySharing(&destination, &.{ 0, 1, 2 }, &lengths, 3, 1, &failure));
+    }
 }
