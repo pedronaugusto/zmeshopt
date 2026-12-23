@@ -9,8 +9,8 @@
 //! enumerators are loose constants carries an `upstream_prefix` decl that,
 //! with the PascalCased field name, reconstructs each enumerator. The
 //! reverse sweep is the completeness gate: every header function must be
-//! bound. Pointees compare by size and alignment only; function pointers
-//! compare deep.
+//! bound, and every enumerator named. A pointer compares by what it points
+//! to and whether that may be written; function pointers compare deep.
 
 const std = @import("std");
 const c = @import("../c.zig");
@@ -104,6 +104,33 @@ fn fnPointee(comptime T: type) ?type {
     return null;
 }
 
+/// A data pointer, its optional removed, or null.
+fn dataPointer(comptime T: type) ?std.lang.Type.Pointer {
+    const Base = switch (@typeInfo(T)) {
+        .optional => |o| o.child,
+        else => T,
+    };
+    return switch (@typeInfo(Base)) {
+        .pointer => |p| p,
+        else => null,
+    };
+}
+
+/// What two pointers point to: a scalar of one size and kind, a struct laid
+/// out alike, or bytes of no type on both sides. Constness is the header's
+/// word on which arguments a call writes.
+fn samePointee(comptime what: []const u8, comptime ours: std.lang.Type.Pointer, comptime theirs: std.lang.Type.Pointer) Drift {
+    if (ours.attrs.@"const" != theirs.attrs.@"const") {
+        return what ++ " points to what is " ++ (if (ours.attrs.@"const") "const" else "written") ++ " on the Zig side and not in the C header";
+    }
+    const pointee = what ++ "'s pointee";
+    if ((ours.child == anyopaque) != (theirs.child == anyopaque)) return pointee ++ " has a type on one side of the boundary only";
+    if (ours.child == anyopaque) return null;
+    if (sameScalar(pointee, ours.child, theirs.child)) |d| return d;
+    if (@typeInfo(ScalarIdentity(ours.child)) == .@"struct") return checkStructLayout(pointee, ours.child, theirs.child);
+    return null;
+}
+
 /// Size and alignment, plus the scalar identity they do not carry: a
 /// `size_t` declared `isize` or a `float` declared `u32` passes both and
 /// silently reinterprets every value. Function pointers on both sides
@@ -117,6 +144,10 @@ fn sameScalar(comptime what: []const u8, comptime Ours: type, comptime Theirs: t
         return checkFnType(what ++ " (callback)", OursFn, TheirsFn);
     }
     if (fnPointee(Theirs) != null) return what ++ " is a function pointer in the C header but not on the Zig side";
+    if (dataPointer(Ours)) |ours| {
+        return samePointee(what, ours, dataPointer(Theirs) orelse return what ++ " is a pointer on the Zig side but not in the C header");
+    }
+    if (dataPointer(Theirs) != null) return what ++ " is a pointer in the C header but not on the Zig side";
     const oi = @typeInfo(ScalarIdentity(Ours));
     const ti = @typeInfo(ScalarIdentity(Theirs));
     // Signedness, EXCEPT across an enum or mask: C leaves an enum's
@@ -423,6 +454,40 @@ fn sweepTheirs(comptime modules: anytype, comptime Header: type) Bound {
     }
 }
 
+/// The enumerators' completeness: translate-c leaves each of the header's as
+/// a constant, and one no enum or mask of `modules` spells is an option a
+/// caller cannot reach.
+fn sweepEnumerators(comptime modules: anytype, comptime Header: type) Drift {
+    comptime {
+        for (@typeInfo(Header).@"struct".decl_names) |name| {
+            if (!std.mem.startsWith(u8, name, "meshopt_")) continue;
+            switch (@typeInfo(@TypeOf(@field(Header, name)))) {
+                .int, .comptime_int => {},
+                else => continue,
+            }
+            if (!spelled(modules, name)) return "the C header has the enumerator `" ++ name ++ "`, which no type of src/c/ names";
+        }
+        return null;
+    }
+}
+
+fn spelled(comptime modules: anytype, comptime name: []const u8) bool {
+    for (modules) |m| for (@typeInfo(m).@"struct".decl_names) |decl| {
+        const T = @field(m, decl);
+        if (@TypeOf(T) != type) continue;
+        const names = switch (@typeInfo(T)) {
+            .@"struct" => |s| s.field_names,
+            .@"enum" => |e| e.field_names,
+            else => continue,
+        };
+        if (!@hasDecl(T, "upstream_prefix") or !std.mem.startsWith(u8, name, T.upstream_prefix)) continue;
+        for (names) |field| {
+            if (std.mem.eql(u8, name[T.upstream_prefix.len..], pascal(field))) return true;
+        }
+    };
+    return false;
+}
+
 /// The shim seam: `Shim`'s externs against `Header`'s forwarders, both
 /// ways. The forwarders exist to dodge a measured miscompile, so a drifted
 /// shim signature would corrupt exactly the calls it is there to protect.
@@ -467,6 +532,7 @@ test "ABI: src/c/ agrees with meshoptimizer.h, and binds all of it" {
     if (ours.drift) |d| @compileError("zmeshopt ABI drift: " ++ d);
     if (theirs.drift) |d| @compileError("zmeshopt ABI drift: " ++ d);
     if (forwarders.drift) |d| @compileError("zmeshopt ABI drift: " ++ d);
+    if (comptime sweepEnumerators(c.modules, h)) |d| @compileError("zmeshopt ABI drift: " ++ d);
 
     // The counted surface of meshoptimizer v1.3. Floors, not equalities, for
     // all but functions: the reverse sweep fails on an unbound function, so
@@ -604,6 +670,31 @@ test "the reverse sweep refuses a header function no module binds, or one delete
         pub extern fn meshopt_stripifyBound(index_count: usize) usize;
     };
     try expectDrift(comptime sweepTheirs(.{c.remap}, Deleted).drift, "declare `meshopt_stripifyBound` but no module");
+}
+
+test "a pointer to another type, or to what the other side does not write, is caught" {
+    @setEvalBranchQuota(100_000);
+    const Stripify = @TypeOf(h.meshopt_stripify);
+    const Narrow = fn ([*]u16, [*]const u32, usize, usize, u32) callconv(.c) usize;
+    try expectDrift(comptime checkFnType("function meshopt_stripify", Narrow, Stripify), "parameter 0's pointee is 2 bytes");
+    const Float = fn ([*]u32, [*]const f32, usize, usize, u32) callconv(.c) usize;
+    try expectDrift(comptime checkFnType("function meshopt_stripify", Float, Stripify), "parameter 1's pointee is a float");
+    const Written = fn ([*]u32, [*]u32, usize, usize, u32) callconv(.c) usize;
+    try expectDrift(comptime checkFnType("function meshopt_stripify", Written, Stripify), "parameter 1 points to what is written");
+    const Untyped = fn (*anyopaque, [*]const u32, usize, usize, u32) callconv(.c) usize;
+    try expectDrift(comptime checkFnType("function meshopt_stripify", Untyped, Stripify), "has a type on one side");
+    const Build = @typeInfo(@TypeOf(h.meshopt_buildMeshletsScan)).@"fn";
+    const Theirs = dataPointer(Build.param_types[0].?).?.child;
+    try expectDrift(comptime sameScalar("meshlets", [*]Swapped(c.clusterize.Meshlet, "vertex_offset", "vertex_count"), [*c]Theirs), "is at byte");
+}
+
+test "an enumerator the header gains is caught" {
+    @setEvalBranchQuota(1_000_000);
+    const Header = struct {
+        pub const meshopt_SimplifyLockBorder: c_int = 1;
+        pub const meshopt_SimplifyFutureThing: c_int = 512;
+    };
+    try expectDrift(comptime sweepEnumerators(c.modules, Header), "meshopt_SimplifyFutureThing");
 }
 
 test "a Zig helper wearing an exported symbol's name is refused both ways" {
