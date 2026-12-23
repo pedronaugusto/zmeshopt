@@ -9,10 +9,23 @@ const std = @import("std");
 const aegis = @import("aegis");
 const Io = std.Io;
 
+const measured = "measured on the pinned upstream, with its date beside it; an upgrade re-reads the documents";
+
 /// The numbers a document may state by hand. Two kinds qualify: arithmetic,
 /// true forever, and a property of the pinned upstream, which moves only at an
 /// upgrade, whose procedure re-reads the documents.
-const allowed = [_]struct { number: []const u8, reason: []const u8 }{};
+const allowed = [_]struct { number: []const u8, reason: []const u8 }{
+    .{ .number = "2,048", .reason = measured },
+    .{ .number = "16,384", .reason = measured },
+    .{ .number = "97", .reason = measured },
+    .{ .number = "68", .reason = measured },
+    .{ .number = "92", .reason = measured },
+    .{ .number = "69", .reason = measured },
+    .{ .number = "56", .reason = measured },
+    .{ .number = "35", .reason = measured },
+    .{ .number = "65", .reason = measured },
+    .{ .number = "57", .reason = measured },
+};
 
 /// Documents beyond the top-level `*.md` files.
 const extra_documents = [_][]const u8{"docs/design.md"};
