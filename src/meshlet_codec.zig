@@ -114,3 +114,19 @@ test "a meshlet's outputs without room for the words the decoder writes are refu
     try std.testing.expectError(error.BufferTooSmall, decodeMeshlet(u16, [3]u8, &decoded_vertices, 3, &exact_triangle, 1, .init(encoded), &failure));
     try std.testing.expectEqual(failure_.Frame{ .call = .decode_meshlet, .reason = .buffer_too_small }, failure.frames()[0]);
 }
+
+test "a meshlet the codec has no room for is refused" {
+    var failure: failure_.Failure = .{};
+    const vertices: [257]u32 = @splat(0);
+    const triangles: [257 * 3]u8 = @splat(0);
+    var bytes: [64]u8 = undefined;
+    try std.testing.expectError(error.OutOfRange, encodeMeshlet(&bytes, &vertices, triangles[0..3], &failure));
+    try std.testing.expectError(error.OutOfRange, encodeMeshlet(&bytes, vertices[0..3], &triangles, &failure));
+    var words: [260]u32 align(16) = undefined;
+    var other: [260]u32 align(16) = undefined;
+    for ([_][2]usize{ .{ 257, 1 }, .{ 1, 257 } }) |counts| {
+        failure = .{};
+        try std.testing.expectError(error.OutOfRange, decodeMeshlet(u32, u32, &words, counts[0], &other, counts[1], .init(&bytes), &failure));
+        try std.testing.expectError(error.OutOfRange, decodeMeshletRaw(&words, counts[0], &other, counts[1], .init(&bytes), &failure));
+    }
+}

@@ -141,3 +141,21 @@ test encodeIndexSequence {
     try decodeIndexSequence(u32, &decoded, .init(encoded), &failure);
     try std.testing.expectEqualSlices(u32, &indices, &decoded);
 }
+
+test encodeIndexVersion {
+    var failure: failure_.Failure = .{};
+    defer encodeIndexVersion(.v1);
+    const indices = [_]u32{ 0, 1, 2, 2, 1, 3 };
+    var storage: [64]u8 = undefined;
+    inline for (.{ .v0, .v1 }, 0..) |version, number| {
+        encodeIndexVersion(version);
+        // The number is in both encodings' headers, and both decode.
+        const encoded = try encodeIndexBuffer(&storage, &indices, &failure);
+        try std.testing.expectEqual(@as(?u32, number), decodeIndexVersion(.init(encoded)));
+        var decoded: [indices.len]u32 = undefined;
+        try decodeIndexBuffer(u32, &decoded, .init(encoded), &failure);
+        try expectSameTriangles(&indices, &decoded);
+        const sequence = try encodeIndexSequence(&storage, &indices, &failure);
+        try std.testing.expectEqual(@as(?u32, number), decodeIndexVersion(.init(sequence)));
+    }
+}

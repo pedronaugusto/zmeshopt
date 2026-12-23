@@ -18,8 +18,8 @@ pub const VertexCodecVersion = enum(c_int) {
 };
 
 fn checkCodecVertex(comptime V: type) void {
-    comptime if (@sizeOf(V) % 4 != 0 or @sizeOf(V) > 256) @compileError("zmeshopt: the vertex codec requires a vertex size that is a " ++
-        "multiple of 4 and at most 256, not " ++ @typeName(V) ++ "'s");
+    comptime if (@sizeOf(V) == 0 or @sizeOf(V) % 4 != 0 or @sizeOf(V) > 256) @compileError("zmeshopt: the vertex codec requires a vertex size that is a " ++
+        "multiple of 4, from 4 to 256, not " ++ @typeName(V) ++ "'s");
 }
 
 /// Encodes a vertex buffer; returns the written prefix. Size `buffer` with
@@ -108,4 +108,22 @@ test encodeVertexBufferLevel {
     try decodeVertexBuffer([4]f32, &decoded, .init(encoded), &failure);
     try std.testing.expectEqualSlices(u8, std.mem.sliceAsBytes(&vertices), std.mem.sliceAsBytes(&decoded));
     try std.testing.expectEqual(@as(?u32, null), decodeVertexVersion(.init(&.{0xff})));
+}
+
+test encodeVertexVersion {
+    var failure: failure_.Failure = .{};
+    defer encodeVertexVersion(.v1);
+    const vertices = [_][4]u8{ .{ 1, 2, 3, 4 }, .{ 5, 6, 7, 8 }, .{ 9, 9, 9, 9 } };
+    var storage: [256]u8 = undefined;
+    inline for (.{ .v0, .v1 }, 0..) |version, number| {
+        encodeVertexVersion(version);
+        const encoded = try encodeVertexBuffer([4]u8, &storage, &vertices, &failure);
+        try std.testing.expectEqual(@as(?u32, number), decodeVertexVersion(.init(encoded)));
+        var decoded: [vertices.len][4]u8 = undefined;
+        try decodeVertexBuffer([4]u8, &decoded, .init(encoded), &failure);
+        try std.testing.expectEqualSlices([4]u8, &vertices, &decoded);
+        // A call that names a version is not moved by the process's.
+        const named = try encodeVertexBufferLevel([4]u8, &storage, &vertices, 2, .v1, &failure);
+        try std.testing.expectEqual(@as(?u32, 1), decodeVertexVersion(.init(named)));
+    }
 }
