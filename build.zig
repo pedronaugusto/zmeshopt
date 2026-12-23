@@ -202,6 +202,7 @@ pub fn dev(b: *std.Build, tools: type) void {
         const exe = preflight.addCheck(b, p, c.name, c.source);
         exe.root_module.addImport("aegis", hostAegis(p));
         if (c.header) embedHeader(p, exe.root_module);
+        if (c.sources) embedSources(p, exe.root_module);
     }
     // README.md's numbers block, which the docs check regenerates through
     // this step (ci/preflight.json).
@@ -310,7 +311,8 @@ const example_sources = [_][]const u8{
 
 /// The repository checks: each is built, its tests run, then it runs over the
 /// tree from the repository root. ci/preflight.json runs each as an extra check.
-const checks = [_]struct { name: []const u8, source: []const u8, header: bool = false }{
+const checks = [_]struct { name: []const u8, source: []const u8, header: bool = false, sources: bool = false }{
+    .{ .name = "check-asserts", .source = "ci/asserts.zig", .header = true, .sources = true },
     .{ .name = "check-comments", .source = "ci/comments.zig" },
     .{ .name = "check-coverage", .source = "ci/coverage.zig", .header = true },
     .{ .name = "check-ignored", .source = "ci/ignored.zig" },
@@ -320,6 +322,15 @@ const checks = [_]struct { name: []const u8, source: []const u8, header: bool = 
 /// Gives a check upstream's header as the embedded file `meshoptimizer.h`.
 fn embedHeader(p: *std.Build, module: *std.Build.Module) void {
     module.addAnonymousImport("meshoptimizer.h", .{ .root_source_file = p.dependency("meshoptimizer", .{}).path("src/meshoptimizer.h") });
+}
+
+/// Gives a check upstream's translation units as embedded files of their own
+/// names, which `upstream.files` lists.
+fn embedSources(p: *std.Build, module: *std.Build.Module) void {
+    const list = p.addOptions();
+    list.addOption([]const []const u8, "files", &meshopt_sources);
+    module.addOptions("upstream", list);
+    for (meshopt_sources) |name| module.addAnonymousImport(name, .{ .root_source_file = p.dependency("meshoptimizer", .{}).path(p.fmt("src/{s}", .{name})) });
 }
 
 /// aegis for a program the build runs, whose `own.readFile` reads a file

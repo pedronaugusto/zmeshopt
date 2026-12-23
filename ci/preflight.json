@@ -16,6 +16,7 @@
   },
   "extra_checks": [
     ["zig", "build", "check-consumer"],
+    ["zig", "build", "check-asserts"],
     ["zig", "build", "check-comments"],
     ["zig", "build", "check-coverage"],
     ["zig", "build", "check-ignored"],
