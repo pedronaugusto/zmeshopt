@@ -33,6 +33,8 @@ argument from an untrusted mesh reaches them.
 - `generateVertexRemapMulti`, `filterIndexBufferMulti` and
   `generateShadowIndexBufferMulti` took streams as bare pointers, which
   nothing could check.
+- `remapVertexBuffer` panicked in every build on a mesh with no indices,
+  whose remap table maps every vertex nowhere.
 - `spatialClusterPoints` with a `cluster_size` of 0 divided by it.
 - `stripify` and `unstripify` took an output that is their input, and wrote
   over the indices they had yet to read.

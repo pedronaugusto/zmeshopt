@@ -138,6 +138,8 @@ fn firstPastExcept(indices: anytype, count: usize, comptime unused: ?u32) ?usize
         if (unused != null and index == unused.?) continue;
         if (index >= count) return at;
     }
+    // Entries that map nowhere alone, and a count of 0 besides.
+    if (unused != null) return null;
     aegis.assert.never("the largest index is at or past `count`, so some index is");
 }
 
@@ -218,6 +220,8 @@ test firstRemapPast {
     const unused = std.math.maxInt(u32);
     try std.testing.expectEqual(@as(?usize, null), firstRemapPast(&.{ 1, unused, 0 }, 2));
     try std.testing.expectEqual(@as(?usize, 2), firstRemapPast(&.{ 1, unused, 2 }, 2));
+    try std.testing.expectEqual(@as(?usize, 1), firstRemapPast(&.{ unused, 0 }, 0));
+    try std.testing.expectEqual(@as(?usize, null), firstRemapPast(&.{ unused, unused }, 0));
 }
 
 test countable {

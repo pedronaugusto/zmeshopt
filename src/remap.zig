@@ -307,6 +307,19 @@ test "a reorder table shorter than the worst case is refused, and so is a vertex
     try std.testing.expectError(error.BufferTooSmall, generateProvokingIndexBuffer(&destination, &reorder, &indices, std.math.maxInt(usize), &failure));
 }
 
+test "the vertices of a mesh with no indices are remapped to none" {
+    var failure: failure_.Failure = .{};
+    const vertices: [3][2]f32 = @splat(.{ 1, 2 });
+    var remap: [vertices.len]u32 = undefined;
+    const unique = try generateVertexRemap([2]f32, &remap, @as([]const u32, &.{}), &vertices, &failure);
+    try std.testing.expectEqual(@as(usize, 0), unique);
+    try std.testing.expectEqualSlices(u32, &@as([vertices.len]u32, @splat(std.math.maxInt(u32))), &remap);
+    var destination: [1][2]f32 = .{.{ 7, 7 }};
+    try remapVertexBuffer([2]f32, destination[0..unique], &vertices, &remap, &failure);
+    try std.testing.expectEqual([2]f32{ 7, 7 }, destination[0]);
+    try std.testing.expectEqual(@as(usize, 0), failure.frames().len);
+}
+
 test "a remap entry past the vertices is refused, whatever the destination holds" {
     var failure: failure_.Failure = .{};
     var destination: [4]u32 = undefined;
