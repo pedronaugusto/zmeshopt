@@ -86,9 +86,11 @@ fn library(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.O
 
 /// meshoptimizer throws nothing and uses no RTTI, so both are off where that
 /// is reliable; under the MSVC ABI the Microsoft standard library headers
-/// assume exceptions, so that ABI keeps the defaults.
+/// assume exceptions, so that ABI keeps the defaults. C++20 is the first
+/// standard that defines a left shift of a negative number, which the
+/// quaternion filter's SSE decoder makes of the bytes it is given.
 fn cxxFlags(target: std.Build.ResolvedTarget) []const []const u8 {
-    return if (target.result.abi == .msvc) &.{"-std=c++11"} else &.{ "-std=c++11", "-fno-exceptions", "-fno-rtti" };
+    return if (target.result.abi == .msvc) &.{"-std=c++20"} else &.{ "-std=c++20", "-fno-exceptions", "-fno-rtti" };
 }
 
 /// What `src/` imports: aegis, and `zmeshopt_options`, which carries

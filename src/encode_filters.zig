@@ -18,7 +18,7 @@ pub const EncodeExpMode = c.EncodeExpMode;
 /// one float4 per element (Z will store 1.0, W is preserved as a snorm).
 pub fn encodeFilterOct(comptime E: type, destination: []E, bits: u5, data: []const [4]f32, failure: *failure_.Failure) failure_.Error!void {
     contract.checkElement(E, &.{ 4, 8 });
-    try failure_.held(failure, .encode_filter_oct, check.room(bits, 2));
+    try failure_.held(failure, .encode_filter_oct, check.range(bits >= 2));
     try failure_.held(failure, .encode_filter_oct, check.range(bits <= if (@sizeOf(E) == 4) 8 else 16));
     try failure_.held(failure, .encode_filter_oct, check.same(data.len, destination.len));
     c.meshopt_encodeFilterOct(destination.ptr, destination.len, @sizeOf(E), bits, contract.floats(data));
@@ -28,21 +28,30 @@ pub fn encodeFilterOct(comptime E: type, destination: []E, bits: u5, data: []con
 /// 8-byte elements; input is one float4 per element.
 pub fn encodeFilterQuat(comptime E: type, destination: []E, bits: u5, data: []const [4]f32, failure: *failure_.Failure) failure_.Error!void {
     contract.checkElement(E, &.{8});
-    try failure_.held(failure, .encode_filter_quat, check.room(bits, 4));
+    try failure_.held(failure, .encode_filter_quat, check.range(bits >= 4));
     try failure_.held(failure, .encode_filter_quat, check.range(bits <= 16));
     try failure_.held(failure, .encode_filter_quat, check.same(data.len, destination.len));
     c.meshopt_encodeFilterQuat(destination.ptr, destination.len, @sizeOf(E), bits, contract.floats(data));
 }
 
+/// The largest value a mantissa of `bits` bits holds: upstream scales by the
+/// inverse of its exponent, a float that has none for the topmost of them.
+fn largest(bits: u5) f32 {
+    const max = std.math.floatMax(f32);
+    return if (bits >= 3) max else std.math.ldexp(max, @as(i32, bits) - 3);
+}
+
 /// Encodes finite floats with an 8-bit exponent and K-bit mantissa
-/// (1 <= `bits` <= 24), exponents shared per `mode`; each element of `E`
+/// (1 <= `bits` <= 24, below 2^126 for 1 bit and 2^127 for 2), exponents
+/// shared per `mode`; each element of `E`
 /// holds `@sizeOf(E) / 4` components, and `data` supplies that many floats
 /// per element.
 pub fn encodeFilterExp(comptime E: type, destination: []E, bits: u5, data: []const f32, mode: EncodeExpMode, failure: *failure_.Failure) failure_.Error!void {
-    comptime if (@sizeOf(E) % 4 != 0 or @sizeOf(E) > 256) @compileError("zmeshopt: " ++ @typeName(E) ++ " is not whole 4-byte components in at most 256 bytes");
-    try failure_.held(failure, .encode_filter_exp, check.room(bits, 1));
+    comptime if (@sizeOf(E) == 0 or @sizeOf(E) % 4 != 0 or @sizeOf(E) > 256) @compileError("zmeshopt: " ++ @typeName(E) ++ " is not whole 4-byte components in at most 256 bytes");
+    try failure_.held(failure, .encode_filter_exp, check.range(bits >= 1));
     try failure_.held(failure, .encode_filter_exp, check.range(bits <= 24));
     try failure_.held(failure, .encode_filter_exp, check.same(data.len, destination.len * (@sizeOf(E) / 4)));
+    for (data, 0..) |value, at| if (!(@abs(value) <= largest(bits))) return failure_.refuseValue(failure, .encode_filter_exp, at);
     c.meshopt_encodeFilterExp(destination.ptr, destination.len, @sizeOf(E), bits, data.ptr, mode);
 }
 
@@ -51,7 +60,7 @@ pub fn encodeFilterExp(comptime E: type, destination: []E, bits: u5, data: []con
 /// 8-byte up to 16; input is one float4 per element.
 pub fn encodeFilterColor(comptime E: type, destination: []E, bits: u5, data: []const [4]f32, failure: *failure_.Failure) failure_.Error!void {
     contract.checkElement(E, &.{ 4, 8 });
-    try failure_.held(failure, .encode_filter_color, check.room(bits, 2));
+    try failure_.held(failure, .encode_filter_color, check.range(bits >= 2));
     try failure_.held(failure, .encode_filter_color, check.range(bits <= if (@sizeOf(E) == 4) 8 else 16));
     try failure_.held(failure, .encode_filter_color, check.same(data.len, destination.len));
     c.meshopt_encodeFilterColor(destination.ptr, destination.len, @sizeOf(E), bits, contract.floats(data));
@@ -65,7 +74,7 @@ test encodeFilterOct {
     const data = [_][4]f32{ .{ 1, 0, 0, 1 }, .{ inv_sqrt3, inv_sqrt3, inv_sqrt3, -1 } };
     var packed_vectors: [2][4]i16 = undefined;
     try encodeFilterOct([4]i16, &packed_vectors, 12, &data, &failure);
-    decode.decodeFilterOct([4]i16, &packed_vectors);
+    try decode.decodeFilterOct([4]i16, &packed_vectors, &failure);
     for (data, packed_vectors) |want, got| {
         for (0..3) |i| {
             const component = @as(f32, @floatFromInt(got[i])) / 32767.0;
@@ -103,16 +112,61 @@ test encodeFilterExp {
     try std.testing.expectEqual(@as(f32, 0), roundtripped[4]);
 }
 
+test "the exponential filter holds every float its bits have an exponent for, and refuses the rest" {
+    const max = std.math.floatMax(f32);
+    for ([_]struct { bits: u5, value: f32 }{ .{ .bits = 1, .value = max / 4.0 }, .{ .bits = 2, .value = max / 2.0 }, .{ .bits = 3, .value = max }, .{ .bits = 24, .value = -max } }) |top| {
+        for ([_]c.EncodeExpMode{ .separate, .shared_vector, .shared_component, .clamped }) |mode| {
+            var failure: failure_.Failure = .{};
+            var encoded: [1]u32 = undefined;
+            try encodeFilterExp(u32, &encoded, top.bits, &.{top.value}, mode, &failure);
+            decode.decodeFilterExp(u32, &encoded);
+            const got: f32 = @bitCast(encoded[0]);
+            // Rounding up to the next power of two overflows at the last one.
+            const next = std.math.nextAfter(f32, top.value, std.math.inf(f32));
+            if (std.math.isFinite(got)) try std.testing.expectApproxEqRel(top.value, got, 0.51);
+            for ([_]f32{ if (top.bits < 3) next else std.math.inf(f32), std.math.nan(f32) }) |bad| {
+                failure = .{};
+                try std.testing.expectError(error.OutOfRange, encodeFilterExp(u32, &encoded, top.bits, &.{bad}, mode, &failure));
+                try std.testing.expectEqualSlices(failure_.Frame, &.{.{ .call = .encode_filter_exp, .reason = .value_out_of_range, .at = 0 }}, failure.frames());
+            }
+        }
+    }
+}
+
 test encodeFilterColor {
     var failure: failure_.Failure = .{};
     const data = [_][4]f32{ .{ 1, 0, 0, 1 }, .{ 0.25, 0.5, 0.75, 0.5 } };
     var packed_colors: [2][4]u16 = undefined;
     try encodeFilterColor([4]u16, &packed_colors, 12, &data, &failure);
-    decode.decodeFilterColor([4]u16, &packed_colors);
+    try decode.decodeFilterColor([4]u16, &packed_colors, &failure);
     for (data, packed_colors) |want, got| {
         for (0..4) |i| {
             const component = @as(f32, @floatFromInt(got[i])) / 65535.0;
             try std.testing.expectApproxEqAbs(want[i], component, 1.0 / 512.0);
         }
+    }
+}
+
+test "a bit count a filter does not encode is refused" {
+    var failure: failure_.Failure = .{};
+    const data = [_][4]f32{.{ 0, 0, 1, 0 }};
+    var small: [1][4]i8 = undefined;
+    var wide: [1][4]i16 = undefined;
+    var exp: [1][4]u32 = undefined;
+    for ([_]u5{ 1, 9 }) |bits| {
+        failure = .{};
+        try std.testing.expectError(error.OutOfRange, encodeFilterOct([4]i8, &small, bits, &data, &failure));
+        try std.testing.expectError(error.OutOfRange, encodeFilterColor([4]i8, &small, bits, &data, &failure));
+    }
+    failure = .{};
+    try std.testing.expectError(error.OutOfRange, encodeFilterOct([4]i16, &wide, 17, &data, &failure));
+    try std.testing.expectError(error.OutOfRange, encodeFilterColor([4]i16, &wide, 17, &data, &failure));
+    for ([_]u5{ 3, 17 }) |bits| {
+        failure = .{};
+        try std.testing.expectError(error.OutOfRange, encodeFilterQuat([4]i16, &wide, bits, &data, &failure));
+    }
+    for ([_]u5{ 0, 25 }) |bits| {
+        failure = .{};
+        try std.testing.expectError(error.OutOfRange, encodeFilterExp([4]u32, &exp, bits, &data[0], .separate, &failure));
     }
 }
