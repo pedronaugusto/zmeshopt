@@ -27,11 +27,14 @@ pub fn spatialSortTriangles(comptime V: type, destination: []u32, indices: []con
     c.meshopt_spatialSortTriangles(destination.ptr, indices.ptr, indices.len, contract.floatPtr(V, vertices), vertices.len, @sizeOf(V));
 }
 
-/// Reorders points into spatial clusters of `cluster_size` (only the last
-/// chunk is smaller), writing an index buffer of `vertices.len` elements.
+/// Reorders points into spatial clusters of `cluster_size`, 1 or more (only
+/// the last chunk is smaller), writing an index buffer of `vertices.len`
+/// elements.
 pub fn spatialClusterPoints(comptime V: type, destination: []u32, vertices: []const V, cluster_size: usize, failure: *failure_.Failure) failure_.Error!void {
     contract.checkVertex(V, 3);
     try failure_.held(failure, .spatial_cluster_points, check.same(destination.len, vertices.len));
+    try failure_.held(failure, .spatial_cluster_points, check.range(cluster_size > 0));
+    try failure_.placed(failure, .spatial_cluster_points, V, vertices);
     c.meshopt_spatialClusterPoints(destination.ptr, contract.floatPtr(V, vertices), vertices.len, @sizeOf(V), cluster_size);
 }
 
@@ -81,4 +84,11 @@ test spatialClusterPoints {
     for (clustered[0..4]) |i| {
         try std.testing.expectEqual(first_group, vertices[i][0] >= 50);
     }
+}
+
+test "clusters of no points are refused" {
+    var failure: failure_.Failure = .{};
+    const vertices = [_][3]f32{ .{ 0, 0, 0 }, .{ 1, 0, 0 } };
+    var destination: [2]u32 = undefined;
+    try std.testing.expectError(error.OutOfRange, spatialClusterPoints([3]f32, &destination, &vertices, 0, &failure));
 }
