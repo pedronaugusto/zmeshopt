@@ -286,6 +286,11 @@ fn suite(b: *std.Build, p: *std.Build, target: std.Build.ResolvedTarget, optimiz
     // on the shipped one. No macro goes with it: MESHOPTIMIZER_NO_SIMD is
     // codegen-only and MESHOPTIMIZER_NO_WRAPPERS removes only C++ templates.
     const header = b.addTranslateC(.{ .root_source_file = p.path("src/abi_shim.h"), .target = target, .optimize = optimize });
+    // Upstream's header includes <assert.h> for its C++ half, which no
+    // translation reads. An empty one stands in for the libc's on every target,
+    // so the translation takes no libc header: msvc's come with the Windows
+    // SDK, which only a Windows host has.
+    header.addIncludePath(b.addWriteFiles().add("assert.h", "").dirname());
     header.addIncludePath(lib.getEmittedIncludeTree());
     tests.root_module.addImport("meshoptimizer_h", header.createModule());
     // The ABI canaries' C mirrors (src/testing/canary.zig), test-only.
