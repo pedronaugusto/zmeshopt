@@ -28,7 +28,7 @@
     },
     .dependencies = .{
         .meshoptimizer = .{
-            .url = "git+https://github.com/zeux/meshoptimizer#9e1f07b159d3cb777f1c67ed31fc11fd117986f4",
+            .url = "git+https://github.com/zeux/meshoptimizer?ref=v1.3#9e1f07b159d3cb777f1c67ed31fc11fd117986f4",
             .hash = "N-V-__8AAMexJQB791CEydy9LrMMkHO21qTqFvwU2Lx4R5Oj",
         },
         .aegis = .{
