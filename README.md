@@ -165,7 +165,6 @@ and both decoders against the same upstream work called directly from C.
 <!-- BEGIN GENERATED zig build measurements -->
 | | |
 |---:|---|
-| **0.3.0** | version (one home: `build.zig.zon`) |
 | **87** | C entry points (`MESHOPTIMIZER_API` and `MESHOPTIMIZER_EXPERIMENTAL` in the header), each with its Zig extern |
 | **2** | of them marked experimental by upstream, bound and labelled |
 | **9** | forwarders in `src/abi_shim.c` for the two caller shapes Zig 0.16.0 miscompiled |

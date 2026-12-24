@@ -34,9 +34,7 @@ pub fn main(init: std.process.Init) !u8 {
         try stderr.interface.flush();
         return 1;
     }
-    const manifest = try aegis.own.readFile(io, cwd, "build.zig.zon", a, .fromRaw(1 << 20));
     const rows = [_]Row{
-        .{ .value = version(manifest) orelse return error.NoVersion, .description = "version (one home: `build.zig.zon`)" },
         .{ .value = try a.print("{d}", .{externs}), .description = "C entry points (`MESHOPTIMIZER_API` and `MESHOPTIMIZER_EXPERIMENTAL` in the header), each with its Zig extern" },
         .{ .value = try a.print("{d}", .{experimental}), .description = "of them marked experimental by upstream, bound and labelled" },
         .{ .value = try a.print("{d}", .{try countLines(a, io, cwd, "src/abi_shim.h", "size_t zmeshopt_shim_") + try countLines(a, io, cwd, "src/abi_shim.h", "void zmeshopt_shim_")}), .description = "forwarders in `src/abi_shim.c` for the two caller shapes Zig 0.16.0 miscompiled" },
@@ -49,15 +47,6 @@ pub fn main(init: std.process.Init) !u8 {
     for (rows) |row| try stdout.interface.print("| **{s}** | {s} |\n", .{ row.value, row.description });
     try stdout.interface.flush();
     return 0;
-}
-
-/// The `.version` string of build.zig.zon.
-fn version(manifest: []const u8) ?[]const u8 {
-    const key = ".version = \"";
-    const at = std.mem.find(u8, manifest, key) orelse return null;
-    const start = at + key.len;
-    const end = std.mem.findScalarPos(u8, manifest, start, '"') orelse return null;
-    return manifest[start..end];
 }
 
 /// Lines starting with `prefix`, after indentation, in every `suffix` file of `path`.
@@ -106,11 +95,6 @@ fn countTranslationUnits(a: std.mem.Allocator, io: Io, root: Io.Dir) !usize {
         from = at + 1;
     }
     return count;
-}
-
-test "the version is read from the manifest" {
-    try std.testing.expectEqualStrings("0.2.0", version(".{\n    .version = \"0.2.0\",\n").?);
-    try std.testing.expect(version(".{}") == null);
 }
 
 test "a declaration counts at the start of a line only" {
