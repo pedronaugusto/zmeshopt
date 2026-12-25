@@ -65,10 +65,12 @@ pub fn quantizeSnorm(v: f32, comptime bits: u5) i32 {
 /// Shared exponent for quantizing any position inside
 /// `[minv, maxv]` onto a 24-bit integer grid: `iv = round(v / 2^exponent)`.
 /// `min_exp`, at least -126, floors the returned exponent to cap precision;
-/// `max_bits`, 2 to 24, caps the quantized range.
+/// `max_bits`, 2 to 24, caps the quantized range. Each corner is a position:
+/// finite, and within 1e18.
 pub fn computePositionExponent(minv: [3]f32, maxv: [3]f32, min_exp: i32, max_bits: i32, failure: *failure_.Failure) failure_.Error!i32 {
     try failure_.held(failure, .compute_position_exponent, check.range(min_exp >= -126));
     try failure_.held(failure, .compute_position_exponent, check.range(max_bits >= 2 and max_bits <= 24));
+    for ([_][3]f32{ minv, maxv }, 0..) |corner, at| if (!check.near(corner)) return failure_.refuseValue(failure, .compute_position_exponent, at);
     return c.meshopt_computePositionExponent(&minv, &maxv, min_exp, max_bits);
 }
 
@@ -124,4 +126,12 @@ test "an exponent floor or a bit count upstream does not take is refused" {
     try std.testing.expectError(error.OutOfRange, computePositionExponent(.{ 0, 0, 0 }, .{ 1, 1, 1 }, -127, 24, &failure));
     try std.testing.expectError(error.OutOfRange, computePositionExponent(.{ 0, 0, 0 }, .{ 1, 1, 1 }, 0, 1, &failure));
     try std.testing.expectError(error.OutOfRange, computePositionExponent(.{ 0, 0, 0 }, .{ 1, 1, 1 }, 0, 25, &failure));
+    // Upstream takes the exponent of either corner without a look at it.
+    failure.reset();
+    for ([_]f32{ std.math.inf(f32), std.math.nan(f32), 2e18 }) |far| {
+        try std.testing.expectError(error.OutOfRange, computePositionExponent(.{ 0, -far, 0 }, .{ 1, 1, 1 }, -100, 24, &failure));
+        try std.testing.expectError(error.OutOfRange, computePositionExponent(.{ 0, 0, 0 }, .{ 1, 1, far }, -100, 24, &failure));
+    }
+    try std.testing.expectEqual(@as(u64, 0), failure.frames()[0].at);
+    try std.testing.expectEqual(@as(u64, 1), failure.frames()[1].at);
 }
