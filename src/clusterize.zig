@@ -73,6 +73,8 @@ pub fn buildMeshlets(comptime V: type, meshlets: []Meshlet, meshlet_vertices: []
 
 /// `buildMeshlets` without positions, scanning the index buffer in order;
 /// optimize for vertex cache first for best results.
+/// Upstream allocates by `vertex_count`, and an allocation that fails ends the
+/// process: hold a count from a file to the vertices the file has.
 pub fn buildMeshletsScan(meshlets: []Meshlet, meshlet_vertices: []u32, meshlet_triangles: []u8, indices: []const u32, vertex_count: usize, max_vertices: usize, max_triangles: usize, failure: *failure_.Failure) failure_.Error![]Meshlet {
     try failure_.held(failure, .build_meshlets_scan, checkBuildBuffers(meshlets, meshlet_vertices, meshlet_triangles, indices.len, max_vertices, max_triangles, max_triangles));
     try failure_.bounded(failure, .build_meshlets_scan, indices, vertex_count);

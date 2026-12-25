@@ -10,6 +10,8 @@ const contract = @import("contract.zig");
 
 /// Reorders indices to reduce GPU vertex shader invocations. Call per draw
 /// range if the index buffer holds several. `destination` may alias `indices`.
+/// Upstream allocates by `vertex_count`, and an allocation that fails ends the
+/// process: hold a count from a file to the vertices the file has.
 pub fn optimizeVertexCache(destination: []u32, indices: []const u32, vertex_count: usize, failure: *failure_.Failure) failure_.Error!void {
     try failure_.held(failure, .optimize_vertex_cache, check.triangles(indices.len));
     try failure_.held(failure, .optimize_vertex_cache, check.room(destination.len, indices.len));
@@ -19,6 +21,8 @@ pub fn optimizeVertexCache(destination: []u32, indices: []const u32, vertex_coun
 
 /// Vertex cache optimizer tuned for strip-like orders: worse cache results
 /// than `optimizeVertexCache`, better strip length and compression.
+/// Upstream allocates by `vertex_count`, and an allocation that fails ends the
+/// process: hold a count from a file to the vertices the file has.
 pub fn optimizeVertexCacheStrip(destination: []u32, indices: []const u32, vertex_count: usize, failure: *failure_.Failure) failure_.Error!void {
     try failure_.held(failure, .optimize_vertex_cache_strip, check.triangles(indices.len));
     try failure_.held(failure, .optimize_vertex_cache_strip, check.room(destination.len, indices.len));
@@ -28,6 +32,8 @@ pub fn optimizeVertexCacheStrip(destination: []u32, indices: []const u32, vertex
 
 /// Vertex cache optimizer for FIFO caches: ~3x faster, inferior results.
 /// `cache_size`, at least 3, should be below the actual GPU cache size.
+/// Upstream allocates by `vertex_count`, and an allocation that fails ends the
+/// process: hold a count from a file to the vertices the file has.
 pub fn optimizeVertexCacheFifo(destination: []u32, indices: []const u32, vertex_count: usize, cache_size: u32, failure: *failure_.Failure) failure_.Error!void {
     try failure_.held(failure, .optimize_vertex_cache_fifo, check.triangles(indices.len));
     try failure_.held(failure, .optimize_vertex_cache_fifo, check.range(cache_size >= 3));

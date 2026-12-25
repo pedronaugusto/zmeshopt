@@ -11,6 +11,8 @@ const c = @import("c.zig").stripify;
 /// with `restart_index` (0xffff / 0xffffffff) or, when it is 0, degenerate
 /// triangles; returns the written prefix. Size `destination`, which shares
 /// no bytes with `indices`, with `stripifyBound`.
+/// Upstream allocates by `vertex_count`, and an allocation that fails ends the
+/// process: hold a count from a file to the vertices the file has.
 pub fn stripify(destination: []u32, indices: []const u32, vertex_count: usize, restart_index: u32, failure: *failure_.Failure) failure_.Error![]u32 {
     try failure_.held(failure, .stripify, check.triangles(indices.len));
     try failure_.held(failure, .stripify, check.apart(destination, indices));

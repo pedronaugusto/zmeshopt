@@ -19,6 +19,8 @@ pub const CoverageStatistics = c.CoverageStatistics;
 /// Vertex transform cache statistics under a simplified FIFO model.
 /// `cache_size` is at least 3, and `warp_size` too unless it is 0, which
 /// skips that model, as a `primgroup_size` of 0 skips its own.
+/// Upstream allocates by `vertex_count`, and an allocation that fails ends the
+/// process: hold a count from a file to the vertices the file has.
 pub fn analyzeVertexCache(indices: []const u32, vertex_count: usize, cache_size: u32, warp_size: u32, primgroup_size: u32, failure: *failure_.Failure) failure_.Error!VertexCacheStatistics {
     try failure_.held(failure, .analyze_vertex_cache, check.triangles(indices.len));
     try failure_.held(failure, .analyze_vertex_cache, check.range(cache_size >= 3 and (warp_size == 0 or warp_size >= 3)));
@@ -28,6 +30,8 @@ pub fn analyzeVertexCache(indices: []const u32, vertex_count: usize, cache_size:
 
 /// Vertex fetch statistics under a simplified direct-mapped cache model,
 /// for a buffer of `vertex_count` vertices of type `V`.
+/// Upstream allocates by `vertex_count`, and an allocation that fails ends the
+/// process: hold a count from a file to the vertices the file has.
 pub fn analyzeVertexFetch(comptime V: type, indices: []const u32, vertex_count: usize, failure: *failure_.Failure) failure_.Error!VertexFetchStatistics {
     contract.checkVertexSize(V);
     try failure_.bounded(failure, .analyze_vertex_fetch, indices, vertex_count);

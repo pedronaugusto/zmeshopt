@@ -27,6 +27,8 @@ pub fn partitionClusters(comptime V: type, destination: []u32, cluster_indices: 
 
 /// `partitionClusters` without positions: only vertex sharing groups
 /// clusters. `vertex_count` still bounds every cluster index.
+/// Upstream allocates by `vertex_count`, and an allocation that fails ends the
+/// process: hold a count from a file to the vertices the file has.
 pub fn partitionClustersBySharing(destination: []u32, cluster_indices: []const u32, cluster_index_counts: []const u32, vertex_count: usize, target_partition_size: usize, failure: *failure_.Failure) failure_.Error!usize {
     try failure_.held(failure, .partition_clusters_by_sharing, checkClusters(destination, cluster_indices, cluster_index_counts, target_partition_size));
     try failure_.bounded(failure, .partition_clusters_by_sharing, cluster_indices, vertex_count);
