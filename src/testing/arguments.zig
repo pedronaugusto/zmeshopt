@@ -138,8 +138,14 @@ const Draw = struct {
 
     /// `slice`, which the call writes to.
     fn written(d: *Draw, slice: anytype) @TypeOf(slice) {
-        for (d.slices[0..d.used]) |*taken| {
-            if (@intFromPtr(d.regions.all[taken.region].pages.ptr) + taken.from == @intFromPtr(slice.ptr)) taken.writes = true;
+        // The last taken there: one it lies over is not written for that.
+        var i = d.used;
+        while (i > 0) {
+            i -= 1;
+            const taken = &d.slices[i];
+            if (@intFromPtr(d.regions.all[taken.region].pages.ptr) + taken.from != @intFromPtr(slice.ptr)) continue;
+            taken.writes = true;
+            break;
         }
         return slice;
     }
@@ -250,13 +256,20 @@ const Draw = struct {
         if (answered) try d.wroteApart();
     }
 
-    /// No slice the call wrote shares bytes with another, but for one at the
-    /// same address where the call works in place.
+    /// No slice the call wrote shares bytes with another, but for its first
+    /// output at the address of its first input where the call works in place.
+    /// Such a call draws its first input before the rest, and its first output
+    /// before its other ones.
     fn wroteApart(d: *Draw) !void {
         const slices = d.slices[0..d.used];
-        for (slices, 0..) |a, i| for (slices[i + 1 ..]) |b| {
+        const first_output = for (slices, 0..) |slice, i| {
+            if (slice.writes) break i;
+        } else 0;
+        for (slices, 0..) |a, i| for (slices[i + 1 ..], i + 1..) |b, j| {
             const meet = a.region == b.region and a.from < b.to and b.from < a.to and a.from < a.to and b.from < b.to;
-            if (meet and (a.writes or b.writes) and !(d.in_place and a.from == b.from)) return error.AnsweredOverItsInput;
+            if (!meet or !(a.writes or b.writes)) continue;
+            if (d.in_place and i == 0 and j == first_output and a.from == b.from) continue;
+            return error.AnsweredOverItsInput;
         };
     }
 
@@ -298,8 +311,8 @@ const calls = struct {
     }
 
     pub fn remapIndexBuffer(d: *Draw) !void {
-        const remap = d.below(u32, d.near(d.vertex_count), d.vertex_count);
         const indices = d.maybeIndices();
+        const remap = d.below(u32, d.near(d.vertex_count), d.vertex_count);
         try d.ends(zmeshopt.remapIndexBuffer(d.out(u32, if (indices) |ix| ix.len else remap.len), indices, remap, &d.failure));
     }
 
@@ -348,27 +361,27 @@ const calls = struct {
 
     pub fn optimizeVertexCache(d: *Draw) !void {
         const indices = d.indices();
-        try d.ends(zmeshopt.optimizeVertexCache(if (gen.boolean(d.s)) indices else d.out(u32, indices.len), indices, d.near(d.vertex_count), &d.failure));
+        try d.ends(zmeshopt.optimizeVertexCache(if (gen.boolean(d.s)) d.written(indices) else d.out(u32, indices.len), indices, d.near(d.vertex_count), &d.failure));
     }
 
     pub fn optimizeVertexCacheStrip(d: *Draw) !void {
         const indices = d.indices();
-        try d.ends(zmeshopt.optimizeVertexCacheStrip(if (gen.boolean(d.s)) indices else d.out(u32, indices.len), indices, d.near(d.vertex_count), &d.failure));
+        try d.ends(zmeshopt.optimizeVertexCacheStrip(if (gen.boolean(d.s)) d.written(indices) else d.out(u32, indices.len), indices, d.near(d.vertex_count), &d.failure));
     }
 
     pub fn optimizeVertexCacheFifo(d: *Draw) !void {
         const indices = d.indices();
-        try d.ends(zmeshopt.optimizeVertexCacheFifo(if (gen.boolean(d.s)) indices else d.out(u32, indices.len), indices, d.near(d.vertex_count), d.integer(u32, 3, 32), &d.failure));
+        try d.ends(zmeshopt.optimizeVertexCacheFifo(if (gen.boolean(d.s)) d.written(indices) else d.out(u32, indices.len), indices, d.near(d.vertex_count), d.integer(u32, 3, 32), &d.failure));
     }
 
     pub fn optimizeOverdraw(d: *Draw) !void {
         const indices = d.indices();
-        try d.ends(zmeshopt.optimizeOverdraw(P, if (gen.boolean(d.s)) indices else d.out(u32, indices.len), indices, d.vertices(), 1 + d.unit(), &d.failure));
+        try d.ends(zmeshopt.optimizeOverdraw(P, if (gen.boolean(d.s)) d.written(indices) else d.out(u32, indices.len), indices, d.vertices(), 1 + d.unit(), &d.failure));
     }
 
     pub fn optimizeVertexFetch(d: *Draw) !void {
         const vertices = d.vertices();
-        try d.ends(zmeshopt.optimizeVertexFetch(P, if (gen.boolean(d.s)) vertices else d.out(P, vertices.len), d.written(d.indices()), vertices, &d.failure));
+        try d.ends(zmeshopt.optimizeVertexFetch(P, if (gen.boolean(d.s)) d.written(vertices) else d.out(P, vertices.len), d.written(d.indices()), vertices, &d.failure));
     }
 
     pub fn optimizeVertexFetchRemap(d: *Draw) !void {
@@ -854,6 +867,187 @@ test "no call answers with an output over an input it does not take in place" {
     const regions: Regions = try .init();
     defer regions.deinit();
     try shakedown.check(std.testing.allocator, &regions, holds(&writers, true), .{ .cases = 6000 });
+}
+
+/// A mesh and its streams, with room for what one call makes of it, once from
+/// the input as it is and once over a copy of it.
+const Twice = struct {
+    indices: []u32,
+    vertices: []P,
+    attributes: []f32,
+    locks: []zmeshopt.SimplifyVertexFlags,
+    remap: []u32,
+    unique: usize,
+    /// The indices, or the vertices, that the call in place is given for both.
+    shared_indices: []u32,
+    shared_vertices: []P,
+    apart_indices: []u32,
+    apart_vertices: []P,
+    second: [2][]u32,
+
+    const weights = [2]f32{ 0.5, 1 };
+
+    fn draw(gpa: std.mem.Allocator, s: *shakedown.Source) !Twice {
+        // Up to 1000 triangles, over a strip of a grid and at random.
+        const triangles = gen.intRange(s, usize, 0, if (gen.boolean(s)) 12 else 1000);
+        const vertex_count = gen.intRange(s, usize, 1, if (triangles < 13) 16 else 700);
+        var prng = std.Random.DefaultPrng.init(gen.int(s, u64));
+        const random = prng.random();
+        const t: Twice = .{
+            .indices = try gpa.alloc(u32, triangles * 3),
+            .vertices = try gpa.alloc(P, vertex_count),
+            .attributes = try gpa.alloc(f32, vertex_count * weights.len),
+            .locks = try gpa.alloc(zmeshopt.SimplifyVertexFlags, vertex_count),
+            .remap = try gpa.alloc(u32, vertex_count),
+            .unique = gen.intRange(s, usize, 1, vertex_count),
+            .shared_indices = try gpa.alloc(u32, triangles * 3),
+            .shared_vertices = try gpa.alloc(P, vertex_count),
+            .apart_indices = try gpa.alloc(u32, triangles * 3),
+            .apart_vertices = try gpa.alloc(P, vertex_count),
+            .second = .{ try gpa.alloc(u32, vertex_count + triangles * 3), try gpa.alloc(u32, vertex_count + triangles * 3) },
+        };
+        const grid = gen.boolean(s);
+        const wide: usize = 1 + std.math.sqrt(vertex_count);
+        for (t.indices, 0..) |*index, i| {
+            const quad = i / 6;
+            const corners = [6]usize{ 0, 1, wide, wide, 1, wide + 1 };
+            index.* = @intCast(if (grid) (quad + quad / (wide - @min(1, wide - 1)) + corners[i % 6]) % vertex_count else random.uintLessThan(usize, vertex_count));
+        }
+        for (t.vertices, 0..) |*vertex, i| vertex.* = .{ @floatFromInt(i % wide), @floatFromInt(i / wide), @floatFromInt(random.uintLessThan(u8, 3)) };
+        for (t.attributes) |*value| value.* = random.float(f32);
+        for (t.locks) |*flags| flags.* = .{ .lock = random.uintLessThan(u8, 8) == 0 };
+        // Every vertex the table keeps is given one place, as the table a
+        // remap call makes does.
+        for (t.remap, 0..) |*to, i| to.* = if (i < t.unique) @intCast(i) else @intCast(random.uintLessThan(usize, t.unique));
+        random.shuffle(u32, t.remap[0..t.unique]);
+        @memcpy(t.shared_indices, t.indices);
+        @memcpy(t.shared_vertices, t.vertices);
+        return t;
+    }
+
+    fn same(comptime T: type, apart: []const T, in_place: []const T) !void {
+        try std.testing.expectEqualSlices(u8, std.mem.sliceAsBytes(apart), std.mem.sliceAsBytes(in_place));
+    }
+
+    fn sameResult(apart: zmeshopt.SimplifyResult, in_place: zmeshopt.SimplifyResult) !void {
+        try same(u32, apart.indices, in_place.indices);
+        try same(f32, &.{apart.err}, &.{in_place.err});
+    }
+
+    /// Makes `call` both ways and compares what it answers with.
+    fn both(t: Twice, call: failure_.Call, s: *shakedown.Source) !void {
+        var failure: zmeshopt.Failure = .{};
+        const f = &failure;
+        const apart = t.apart_indices;
+        const over = t.shared_indices;
+        const count = t.vertices.len;
+        const target = gen.intRange(s, usize, 0, t.indices.len / 3) * 3;
+        const limit = gen.oneOf(s, f32, &.{ 0, 0.01, 0.2, 1 });
+        const streams = [_]zmeshopt.Stream{ .of(P, t.vertices), .of([2]f32, std.mem.bytesAsSlice([2]f32, std.mem.sliceAsBytes(t.attributes))) };
+        const given: zmeshopt.SimplifyAttributes = .{ .values = t.attributes, .stride = 8, .weights = &weights };
+        switch (call) {
+            .optimize_vertex_cache => {
+                try zmeshopt.optimizeVertexCache(apart, t.indices, count, f);
+                try zmeshopt.optimizeVertexCache(over, over, count, f);
+            },
+            .optimize_vertex_cache_strip => {
+                try zmeshopt.optimizeVertexCacheStrip(apart, t.indices, count, f);
+                try zmeshopt.optimizeVertexCacheStrip(over, over, count, f);
+            },
+            .optimize_vertex_cache_fifo => {
+                try zmeshopt.optimizeVertexCacheFifo(apart, t.indices, count, 16, f);
+                try zmeshopt.optimizeVertexCacheFifo(over, over, count, 16, f);
+            },
+            .optimize_overdraw => {
+                try zmeshopt.optimizeOverdraw(P, apart, t.indices, t.vertices, 1.05, f);
+                try zmeshopt.optimizeOverdraw(P, over, over, t.vertices, 1.05, f);
+            },
+            .optimize_vertex_fetch => {
+                @memcpy(apart, t.indices);
+                const first = try zmeshopt.optimizeVertexFetch(P, t.apart_vertices, apart, t.vertices, f);
+                const again = try zmeshopt.optimizeVertexFetch(P, t.shared_vertices, over, t.shared_vertices, f);
+                try std.testing.expectEqual(first, again);
+                try same(P, t.apart_vertices[0..first], t.shared_vertices[0..again]);
+            },
+            .remap_vertex_buffer => {
+                try zmeshopt.remapVertexBuffer(P, t.apart_vertices[0..t.unique], t.vertices, t.remap, f);
+                try zmeshopt.remapVertexBuffer(P, t.shared_vertices[0..t.unique], t.shared_vertices, t.remap, f);
+                try same(P, t.apart_vertices[0..t.unique], t.shared_vertices[0..t.unique]);
+                return;
+            },
+            .remap_index_buffer => {
+                try zmeshopt.remapIndexBuffer(apart, t.indices, t.remap, f);
+                try zmeshopt.remapIndexBuffer(over, over, t.remap, f);
+            },
+            .spatial_sort_triangles => {
+                try zmeshopt.spatialSortTriangles(P, apart, t.indices, t.vertices, f);
+                try zmeshopt.spatialSortTriangles(P, over, over, t.vertices, f);
+            },
+            .filter_index_buffer => {
+                const first = try zmeshopt.filterIndexBuffer(P, apart, t.indices, t.vertices, 8, f);
+                const again = try zmeshopt.filterIndexBuffer(P, over, over, t.vertices, 8, f);
+                return same(u32, apart[0..first], over[0..again]);
+            },
+            .filter_index_buffer_multi => {
+                const first = try zmeshopt.filterIndexBufferMulti(apart, t.indices, count, &streams, f);
+                const again = try zmeshopt.filterIndexBufferMulti(over, over, count, &streams, f);
+                return same(u32, apart[0..first], over[0..again]);
+            },
+            .generate_shadow_index_buffer => {
+                try zmeshopt.generateShadowIndexBuffer(P, apart, t.indices, t.vertices, 8, f);
+                try zmeshopt.generateShadowIndexBuffer(P, over, over, t.vertices, 8, f);
+            },
+            .generate_shadow_index_buffer_multi => {
+                try zmeshopt.generateShadowIndexBufferMulti(apart, t.indices, count, &streams, f);
+                try zmeshopt.generateShadowIndexBufferMulti(over, over, count, &streams, f);
+            },
+            .generate_provoking_index_buffer => {
+                const first = try zmeshopt.generateProvokingIndexBuffer(apart, t.second[0], t.indices, count, f);
+                const again = try zmeshopt.generateProvokingIndexBuffer(over, t.second[1], over, count, f);
+                try same(u32, first, again);
+            },
+            .simplify => return sameResult(
+                try zmeshopt.simplify(P, apart, t.indices, t.vertices, target, limit, .{}, f),
+                try zmeshopt.simplify(P, over, over, t.vertices, target, limit, .{}, f),
+            ),
+            .simplify_with_attributes => return sameResult(
+                try zmeshopt.simplifyWithAttributes(P, apart, t.indices, t.vertices, given, t.locks, target, limit, .{}, f),
+                try zmeshopt.simplifyWithAttributes(P, over, over, t.vertices, given, t.locks, target, limit, .{}, f),
+            ),
+            .simplify_sloppy => return sameResult(
+                try zmeshopt.simplifySloppy(P, apart, t.indices, t.vertices, t.locks, target, limit, f),
+                try zmeshopt.simplifySloppy(P, over, over, t.vertices, t.locks, target, limit, f),
+            ),
+            .simplify_prune => return same(
+                u32,
+                try zmeshopt.simplifyPrune(P, apart, t.indices, t.vertices, limit, f),
+                try zmeshopt.simplifyPrune(P, over, over, t.vertices, limit, f),
+            ),
+            else => return error.NotMadeBothWays,
+        }
+        try same(u32, apart, over);
+    }
+};
+
+test "a call that works in place answers there as it does apart" {
+    // Every call `inPlace` lists, on each case's mesh.
+    try shakedown.check(std.testing.allocator, {}, struct {
+        fn property(_: void, case: *shakedown.Case) !void {
+            var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+            defer arena.deinit();
+            const drawn: Twice = try .draw(arena.allocator(), case.source);
+            var made: usize = 0;
+            for (std.enums.values(failure_.Call)) |call| {
+                if (!failure_.inPlace(call)) continue;
+                case.note("{t}: {d} indices, {d} vertices", .{ call, drawn.indices.len, drawn.vertices.len });
+                @memcpy(drawn.shared_indices, drawn.indices);
+                @memcpy(drawn.shared_vertices, drawn.vertices);
+                try drawn.both(call, case.source);
+                made += 1;
+            }
+            try std.testing.expect(made > 0);
+        }
+    }.property, .{ .cases = 400 });
 }
 
 test "any arguments to the remapping calls are answered or refused, and stay in their slices" {

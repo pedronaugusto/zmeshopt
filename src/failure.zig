@@ -452,8 +452,9 @@ test "every frame a call pushes names that call" {
 }
 
 test "every call that writes says so of each slice it takes" {
-    // A public function with a `*Failure` and a slice to write to passes
-    // `apart` every slice it takes, by name.
+    // A public function with a `*Failure` that may write a caller's memory and
+    // is given more of it passes `apart` all of it by name, what it may write
+    // as an output and the rest as inputs.
     var checked: usize = 0;
     for (sources) |source| {
         var rest: []const u8 = source;
@@ -463,40 +464,95 @@ test "every call that writes says so of each slice it takes" {
             const body = rest[0..std.mem.find(u8, rest, "\n}").?];
             const open = std.mem.findScalar(u8, line, '(').?;
             if (std.mem.find(u8, line, "failure: *failure_.Failure") == null) continue;
-            var slices: usize = 0;
-            var writes = false;
-            var parameters = std.mem.splitSequence(u8, line[open + 1 ..], ", ");
-            while (parameters.next()) |parameter| {
-                const colon = std.mem.find(u8, parameter, ": ") orelse continue;
-                const kind = parameter[colon + 2 ..];
-                const mutable = (std.mem.startsWith(u8, kind, "[]") and !std.mem.startsWith(u8, kind, "[]const")) or std.mem.startsWith(u8, kind, "?MutableAttributes");
-                writes = writes or mutable;
-                slices += @intFromBool(mutable or takesMemory(kind));
-            }
-            if (!writes or slices < 2) continue;
             errdefer std.debug.print("{s}\n", .{line[0..open]});
-            const marker = std.mem.find(u8, body, "failure_.apart(failure, .") orelse return error.WritesUnnamed;
-            const named = body[marker..][0..std.mem.find(u8, body[marker..], ");\n").?];
-            parameters.reset();
-            while (parameters.next()) |parameter| {
-                const colon = std.mem.find(u8, parameter, ": ") orelse continue;
-                const kind = parameter[colon + 2 ..];
-                if (!std.mem.startsWith(u8, kind, "[]") and !takesMemory(kind)) continue;
-                const name = if (std.mem.startsWith(u8, kind, "failure_.Encoded")) "bytes" else parameter[0..colon];
-                if (std.mem.find(u8, named, name) == null) return error.SliceUnnamed;
-            }
-            checked += 1;
+            checked += @intFromBool(try namesItsMemory(line[open + 1 ..], body));
         }
     }
     try std.testing.expect(checked >= 59);
 }
 
-/// Whether a parameter of the type `kind` points at a caller's memory.
-fn takesMemory(kind: []const u8) bool {
-    inline for (.{ "[]const", "?[]const", "*const [", "?Attributes", "?MutableAttributes", "?Colors", "AlphaTexture", "failure_.Encoded" }) |prefix| {
-        if (std.mem.startsWith(u8, kind, prefix)) return true;
+/// Whether a function of these parameters has to call `apart`, once it is seen
+/// that the call in `body` names each of them where it belongs.
+fn namesItsMemory(line: []const u8, body: []const u8) !bool {
+    var given_count: usize = 0;
+    var writes = false;
+    var parameters = std.mem.splitSequence(u8, line, ", ");
+    while (parameters.next()) |parameter| {
+        const given = Memory.of(parameter) orelse continue;
+        given_count += 1;
+        writes = writes or given.written;
+    }
+    if (!writes or given_count < 2) return false;
+    const marker = "failure_.apart(failure, .";
+    const named = body[(std.mem.find(u8, body, marker) orelse return error.WritesUnnamed) + marker.len ..];
+    const lists = named[0..std.mem.find(u8, named, ");\n").?];
+    const between = std.mem.find(u8, lists, "}, .{") orelse return error.WritesUnnamed;
+    parameters.reset();
+    while (parameters.next()) |parameter| {
+        const given = Memory.of(parameter) orelse continue;
+        const outputs = hasWord(lists[0..between], given.name);
+        const inputs = hasWord(lists[between..], given.name);
+        if (!outputs and !inputs) return error.SliceUnnamed;
+        if (given.written and !outputs) return error.OutputNamedAsInput;
+        if (!given.written and outputs) return error.InputNamedAsOutput;
+    }
+    return true;
+}
+
+/// A parameter that points at a caller's memory.
+const Memory = struct {
+    name: []const u8,
+    written: bool,
+
+    fn of(parameter: []const u8) ?Memory {
+        const colon = std.mem.find(u8, parameter, ": ") orelse return null;
+        const name = parameter[0..colon];
+        var kind = parameter[colon + 2 ..];
+        if (std.mem.startsWith(u8, kind, "failure_.Encoded")) return .{ .name = "bytes", .written = false };
+        if (std.mem.startsWith(u8, kind, "?")) kind = kind[1..];
+        if (std.mem.startsWith(u8, kind, "MutableAttributes")) return .{ .name = name, .written = true };
+        inline for (.{ "Attributes", "Colors", "AlphaTexture" }) |holder| {
+            if (std.mem.startsWith(u8, kind, holder)) return .{ .name = name, .written = false };
+        }
+        // Neither is the call's to write to: the frames, and what a callback
+        // is handed back.
+        if (std.mem.startsWith(u8, kind, "*failure_.Failure") or std.mem.startsWith(u8, kind, "*anyopaque")) return null;
+        const pointer = inline for (.{ "[]", "[*]", "*" }) |start| {
+            if (std.mem.startsWith(u8, kind, start)) break kind[start.len..];
+        } else return null;
+        return .{ .name = name, .written = !std.mem.startsWith(u8, pointer, "const ") };
+    }
+};
+
+/// Whether `text` has `word`, not as a part of a longer name.
+fn hasWord(text: []const u8, word: []const u8) bool {
+    var from: usize = 0;
+    while (std.mem.findPos(u8, text, from, word)) |at| {
+        from = at + word.len;
+        const starts = at == 0 or !isNamed(text[at - 1]);
+        if (starts and (from == text.len or !isNamed(text[from]))) return true;
     }
     return false;
+}
+
+fn isNamed(byte: u8) bool {
+    return std.ascii.isAlphanumeric(byte) or byte == '_';
+}
+
+test namesItsMemory {
+    const call = "x\n    try failure_.apart(failure, .f, .{ meshlet_vertices, out }, .{ indices, a.data });\n";
+    try std.testing.expect(try namesItsMemory("meshlet_vertices: []u32, out: ?[]u8, indices: []const u32, a: AlphaTexture, failure: *failure_.Failure) !void {", call));
+    // One slice, or none to write, asks for no call.
+    try std.testing.expect(!try namesItsMemory("out: []u8, count: usize) !void {", "x"));
+    try std.testing.expect(!try namesItsMemory("a: []const u8, b: ?[]const u8) !void {", "x"));
+    // A longer name is not this one's.
+    try std.testing.expectError(error.SliceUnnamed, namesItsMemory("out: []u8, vertices: []const u32) !void {", call));
+    // Each form a parameter may write by.
+    inline for (.{ "?[]u32", "*u32", "*[4]u32", "[*]u32", "?*u32", "[]align(4) u8", "MutableAttributes" }) |form| {
+        try std.testing.expectError(error.OutputNamedAsInput, namesItsMemory("out: []u8, indices: " ++ form ++ ") !void {", call));
+    }
+    try std.testing.expectError(error.InputNamedAsOutput, namesItsMemory("indices: []const u32, out: []const u8, meshlet_vertices: []u32) !void {", call));
+    try std.testing.expectError(error.WritesUnnamed, namesItsMemory("out: []u8, indices: []const u32) !void {", "x"));
 }
 
 test apart {
