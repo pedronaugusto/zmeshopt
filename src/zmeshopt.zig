@@ -205,7 +205,7 @@ pub const setAllocator = memory_area.setAllocator;
 /// The package version, from `build.zig.zon` — the version's one home —
 /// carried through the `zmeshopt_options` module by `build.zig`.
 pub fn version() []const u8 {
-    return @import("zmeshopt_options").version;
+    return @import("zmeshopt_options").zmeshopt_version;
 }
 
 test version {

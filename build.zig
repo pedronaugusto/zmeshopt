@@ -98,10 +98,12 @@ fn cxxFlags(b: *std.Build, target: std.Build.ResolvedTarget, variant: Variant) [
 }
 
 /// What `src/` imports: aegis, and `zmeshopt_options`, which carries
-/// build.zig.zon's version so `version()` holds no literal.
+/// build.zig.zon's version so `version()` holds no literal. Zig names the file
+/// by its bytes, so the option is named after the package: another package's
+/// at the same version would be the same file, in two modules.
 fn moduleImports(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.Optimize) []const std.Build.Module.Import {
     const options = b.addOptions();
-    options.addOption([]const u8, "version", @import("build.zig.zon").version);
+    options.addOption([]const u8, "zmeshopt_version", @import("build.zig.zon").version);
     return b.allocator.dupe(std.Build.Module.Import, &.{
         .{ .name = "zmeshopt_options", .module = options.createModule() },
         .{ .name = "aegis", .module = b.dependency("aegis", .{ .target = target, .optimize = optimize }).module("aegis") },
