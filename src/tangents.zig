@@ -20,6 +20,7 @@ pub fn generateTangents(comptime P: type, comptime N: type, comptime U: type, re
     contract.checkVertex(P, 3);
     contract.checkVertex(N, 3);
     contract.checkVertex(U, 2);
+    try failure_.apart(failure, .generate_tangents, .{result}, .{ indices, positions, normals, uvs });
     try failure_.held(failure, .generate_tangents, check.same(normals.len, positions.len));
     try failure_.held(failure, .generate_tangents, check.same(uvs.len, positions.len));
     if (indices) |ix| try failure_.bounded(failure, .generate_tangents, ix, positions.len);

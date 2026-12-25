@@ -13,6 +13,7 @@ const contract = @import("contract.zig");
 /// vertex count.
 pub fn spatialSortRemap(comptime V: type, destination: []u32, vertices: []const V, failure: *failure_.Failure) failure_.Error!void {
     contract.checkVertex(V, 3);
+    try failure_.apart(failure, .spatial_sort_remap, .{destination}, .{vertices});
     try failure_.held(failure, .spatial_sort_remap, check.same(destination.len, vertices.len));
     try failure_.placed(failure, .spatial_sort_remap, V, vertices);
     c.meshopt_spatialSortRemap(destination.ptr, contract.floatPtr(V, vertices), vertices.len, @sizeOf(V));
@@ -22,6 +23,7 @@ pub fn spatialSortRemap(comptime V: type, destination: []u32, vertices: []const 
 /// result can feed other optimizers such as `optimizeVertexCache`.
 pub fn spatialSortTriangles(comptime V: type, destination: []u32, indices: []const u32, vertices: []const V, failure: *failure_.Failure) failure_.Error!void {
     contract.checkVertex(V, 3);
+    try failure_.apart(failure, .spatial_sort_triangles, .{destination}, .{ indices, vertices });
     try failure_.held(failure, .spatial_sort_triangles, check.triangles(indices.len));
     try failure_.held(failure, .spatial_sort_triangles, check.room(destination.len, indices.len));
     try failure_.bounded(failure, .spatial_sort_triangles, indices, vertices.len);
@@ -34,6 +36,7 @@ pub fn spatialSortTriangles(comptime V: type, destination: []u32, indices: []con
 /// elements.
 pub fn spatialClusterPoints(comptime V: type, destination: []u32, vertices: []const V, cluster_size: usize, failure: *failure_.Failure) failure_.Error!void {
     contract.checkVertex(V, 3);
+    try failure_.apart(failure, .spatial_cluster_points, .{destination}, .{vertices});
     try failure_.held(failure, .spatial_cluster_points, check.same(destination.len, vertices.len));
     try failure_.held(failure, .spatial_cluster_points, check.range(cluster_size > 0));
     try failure_.placed(failure, .spatial_cluster_points, V, vertices);

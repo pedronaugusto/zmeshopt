@@ -14,6 +14,7 @@ const c = @import("c.zig").meshlet_codec;
 /// empty to encode triangle data only; both counts must be <= 256. For best
 /// results run `optimizeMeshletLevel` (level 3) on the meshlet first.
 pub fn encodeMeshlet(buffer: []u8, vertices: []const u32, triangles: []const u8, failure: *failure_.Failure) failure_.Error![]u8 {
+    try failure_.apart(failure, .encode_meshlet, .{buffer}, .{ vertices, triangles });
     try failure_.held(failure, .encode_meshlet, check.range(vertices.len <= 256));
     try failure_.held(failure, .encode_meshlet, check.triangles(triangles.len));
     try failure_.held(failure, .encode_meshlet, check.range(triangles.len / 3 <= 256));
@@ -42,6 +43,7 @@ pub fn decodeMeshlet(comptime I: type, comptime T: type, vertices: []align(4) I,
     try failure_.held(failure, .decode_meshlet, check.room(vertices.len * @sizeOf(I), std.mem.alignForward(usize, vertex_count * @sizeOf(I), 4)));
     try failure_.held(failure, .decode_meshlet, check.room(triangles.len * @sizeOf(T), std.mem.alignForward(usize, triangle_count * @sizeOf(T), 4)));
     const bytes = encoded.readForParse();
+    try failure_.apart(failure, .decode_meshlet, .{ vertices, triangles }, .{bytes});
     try failure_.decoded(failure, .decode_meshlet, c.meshopt_decodeMeshlet(if (vertex_count == 0) null else vertices.ptr, vertex_count, @sizeOf(I), triangles.ptr, triangle_count, @sizeOf(T), bytes.ptr, bytes.len));
 }
 
@@ -54,6 +56,7 @@ pub fn decodeMeshletRaw(vertices: []align(16) u32, vertex_count: usize, triangle
     try failure_.held(failure, .decode_meshlet_raw, check.room(vertices.len, std.mem.alignForward(usize, vertex_count, 4)));
     try failure_.held(failure, .decode_meshlet_raw, check.room(triangles.len, std.mem.alignForward(usize, triangle_count, 4)));
     const bytes = encoded.readForParse();
+    try failure_.apart(failure, .decode_meshlet_raw, .{ vertices, triangles }, .{bytes});
     try failure_.decoded(failure, .decode_meshlet_raw, c.meshopt_decodeMeshletRaw(if (vertex_count == 0) null else vertices.ptr, vertex_count, triangles.ptr, triangle_count, bytes.ptr, bytes.len));
 }
 

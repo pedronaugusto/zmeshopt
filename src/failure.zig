@@ -98,7 +98,7 @@ pub const Reason = enum {
     buffer_too_small,
     length_mismatch,
     out_of_range,
-    /// The destination shares bytes with the input.
+    /// An output shares bytes with an input or another output.
     overlap,
     /// Upstream's -1: a header that is not this codec's, or a version newer
     /// than this decoder reads.
@@ -196,6 +196,165 @@ pub fn placedAt(failure: *Failure, call: Call, comptime V: type, vertices: []con
     for (indices) |index| if (!check.near(check.position(V, &vertices[index]))) return refuseValue(failure, call, index);
 }
 
+/// Whether `call` may be given its first input's own memory as its first
+/// output, from the same address: the calls where upstream copies the input
+/// first, or has read each element before it writes there. Nothing else may
+/// share bytes with an output of any call. A call that writes no caller's slice
+/// is here as well, so that a new one has to be read for this too.
+pub fn inPlace(call: Call) bool {
+    return switch (call) {
+        // It copies the input when the two are at one address.
+        .optimize_overdraw,
+        .optimize_vertex_cache,
+        .optimize_vertex_cache_fifo,
+        .optimize_vertex_cache_strip,
+        .optimize_vertex_fetch,
+        .remap_vertex_buffer,
+        .spatial_sort_triangles,
+        // It writes each element, or triangle, after it read it.
+        .filter_index_buffer,
+        .filter_index_buffer_multi,
+        .generate_provoking_index_buffer,
+        .generate_shadow_index_buffer,
+        .generate_shadow_index_buffer_multi,
+        .remap_index_buffer,
+        // It works on the indices in its destination, from a copy or not.
+        .simplify,
+        .simplify_prune,
+        .simplify_sloppy,
+        .simplify_with_attributes,
+        => true,
+        // It fills the output, or writes ahead, while it reads the input.
+        .build_meshlets,
+        .build_meshlets_flex,
+        .build_meshlets_scan,
+        .build_meshlets_spatial,
+        .decode_index_buffer,
+        .decode_index_sequence,
+        .decode_meshlet,
+        .decode_meshlet_raw,
+        .decode_vertex_buffer,
+        .encode_filter_color,
+        .encode_filter_exp,
+        .encode_filter_oct,
+        .encode_filter_quat,
+        .encode_index_buffer,
+        .encode_index_sequence,
+        .encode_meshlet,
+        .encode_vertex_buffer,
+        .encode_vertex_buffer_level,
+        .extract_meshlet_indices,
+        .generate_adjacency_index_buffer,
+        .generate_normals,
+        .generate_position_remap,
+        .generate_tangents,
+        .generate_tessellation_index_buffer,
+        .generate_vertex_remap,
+        .generate_vertex_remap_custom,
+        .generate_vertex_remap_multi,
+        .opacity_map_measure,
+        .opacity_map_rasterize,
+        .optimize_vertex_fetch_remap,
+        .partition_clusters,
+        .partition_clusters_by_sharing,
+        .remesh,
+        .simplify_points,
+        .spatial_cluster_points,
+        .spatial_sort_remap,
+        .stripify,
+        .unstripify,
+        // Every slice is an output of its own.
+        .decode_filter_color,
+        .decode_filter_oct,
+        .opacity_map_compact,
+        .optimize_meshlet,
+        .optimize_meshlet_level,
+        .simplify_with_update,
+        // It writes nothing.
+        .analyze_coverage,
+        .analyze_overdraw,
+        .analyze_vertex_cache,
+        .analyze_vertex_fetch,
+        .build_meshlets_bound,
+        .compute_cluster_bounds,
+        .compute_meshlet_bounds,
+        .compute_position_exponent,
+        .compute_sphere_bounds,
+        .encode_index_buffer_bound,
+        .encode_index_sequence_bound,
+        .encode_meshlet_bound,
+        .encode_vertex_buffer_bound,
+        .opacity_map_entry_size,
+        .remesh_bound,
+        .stripify_bound,
+        .unstripify_bound,
+        => false,
+    };
+}
+
+/// The bytes of one slice.
+const Span = struct {
+    from: usize,
+    to: usize,
+
+    fn of(bytes: []const u8) Span {
+        return .{ .from = @intFromPtr(bytes.ptr), .to = @intFromPtr(bytes.ptr) + bytes.len };
+    }
+
+    fn meets(a: Span, b: Span) bool {
+        return a.from < b.to and b.from < a.to and a.from < a.to and b.from < b.to;
+    }
+};
+
+/// The spans of a tuple's slices: each may be optional, a pointer to one
+/// value, or a slice of `remap.Stream`, whose own `bytes` count.
+const Spans = struct {
+    all: [32]Span = undefined,
+    len: usize = 0,
+
+    fn of(slices: anytype) Spans {
+        var spans: Spans = .{};
+        inline for (slices) |slice| spans.add(slice);
+        return spans;
+    }
+
+    fn add(spans: *Spans, given: anytype) void {
+        const slice = if (@typeInfo(@TypeOf(given)) == .optional) given orelse return spans.push(.{ .from = 0, .to = 0 }) else given;
+        const pointer = @typeInfo(@TypeOf(slice)).pointer;
+        if (pointer.size == .one) return spans.push(.of(std.mem.asBytes(slice)));
+        if (@typeInfo(pointer.child) == .@"struct" and @hasField(pointer.child, "bytes") and @hasField(pointer.child, "stride")) {
+            for (slice[0..@min(slice.len, 16)]) |stream| spans.push(.of(stream.bytes));
+        } else spans.push(.of(std.mem.sliceAsBytes(slice)));
+    }
+
+    fn push(spans: *Spans, span: Span) void {
+        spans.all[spans.len] = span;
+        spans.len += 1;
+    }
+};
+
+/// Refuses an output that shares bytes with an input or another output, but
+/// for the one pair `inPlace` allows `call`. Upstream reads and writes as if
+/// each were memory of its own: where they meet it can read an index it has
+/// just written and go wherever that says.
+pub fn apart(failure: *Failure, call: Call, outputs: anytype, inputs: anytype) error{Overlap}!void {
+    const written: Spans = .of(outputs);
+    const read: Spans = .of(inputs);
+    for (written.all[0..written.len], 0..) |output, i| {
+        for (written.all[i + 1 .. written.len]) |other| if (output.meets(other)) return overlapped(failure, call);
+        for (read.all[0..read.len], 0..) |input, j| {
+            if (!output.meets(input)) continue;
+            if (i == 0 and j == 0 and output.from == input.from and inPlace(call)) continue;
+            return overlapped(failure, call);
+        }
+    }
+}
+
+fn overlapped(failure: *Failure, call: Call) error{Overlap} {
+    failure.push(.{ .call = call, .reason = .overlap });
+    return error.Overlap;
+}
+
 /// The refusal of the value at `at`.
 pub fn refuseValue(failure: *Failure, call: Call, at: usize) error{OutOfRange} {
     failure.push(.{ .call = call, .reason = .value_out_of_range, .at = at });
@@ -274,7 +433,7 @@ test "every frame a call pushes names that call" {
                 const name = line[std.mem.findScalar(u8, line, ' ').? + 1 ..];
                 function = if (std.mem.startsWith(u8, line, "pub fn ")) name["fn ".len..std.mem.findScalar(u8, name, '(').?] else "";
             }
-            inline for (.{ "held", "refuse", "refuseAt", "refuseValue", "decoded", "bounded", "boundedRemap", "placed", "placedEach", "placedNamed", "placedTriangles", "placedAt" }) |pusher| {
+            inline for (.{ "apart", "held", "refuse", "refuseAt", "refuseValue", "decoded", "bounded", "boundedRemap", "placed", "placedEach", "placedNamed", "placedTriangles", "placedAt" }) |pusher| {
                 const marker = "failure_." ++ pusher ++ "(failure, .";
                 var rest: []const u8 = line;
                 while (std.mem.find(u8, rest, marker)) |at| {
@@ -290,6 +449,75 @@ test "every frame a call pushes names that call" {
         }
     }
     try std.testing.expect(checked > 100);
+}
+
+test "every call that writes says so of each slice it takes" {
+    // A public function with a `*Failure` and a slice to write to passes
+    // `apart` every slice it takes, by name.
+    var checked: usize = 0;
+    for (sources) |source| {
+        var rest: []const u8 = source;
+        while (std.mem.find(u8, rest, "\npub fn ")) |at| {
+            rest = rest[at + "\npub fn ".len ..];
+            const line = rest[0..std.mem.findScalar(u8, rest, '\n').?];
+            const body = rest[0..std.mem.find(u8, rest, "\n}").?];
+            const open = std.mem.findScalar(u8, line, '(').?;
+            if (std.mem.find(u8, line, "failure: *failure_.Failure") == null) continue;
+            var slices: usize = 0;
+            var writes = false;
+            var parameters = std.mem.splitSequence(u8, line[open + 1 ..], ", ");
+            while (parameters.next()) |parameter| {
+                const colon = std.mem.find(u8, parameter, ": ") orelse continue;
+                const kind = parameter[colon + 2 ..];
+                const mutable = (std.mem.startsWith(u8, kind, "[]") and !std.mem.startsWith(u8, kind, "[]const")) or std.mem.startsWith(u8, kind, "?MutableAttributes");
+                writes = writes or mutable;
+                slices += @intFromBool(mutable or takesMemory(kind));
+            }
+            if (!writes or slices < 2) continue;
+            errdefer std.debug.print("{s}\n", .{line[0..open]});
+            const marker = std.mem.find(u8, body, "failure_.apart(failure, .") orelse return error.WritesUnnamed;
+            const named = body[marker..][0..std.mem.find(u8, body[marker..], ");\n").?];
+            parameters.reset();
+            while (parameters.next()) |parameter| {
+                const colon = std.mem.find(u8, parameter, ": ") orelse continue;
+                const kind = parameter[colon + 2 ..];
+                if (!std.mem.startsWith(u8, kind, "[]") and !takesMemory(kind)) continue;
+                const name = if (std.mem.startsWith(u8, kind, "failure_.Encoded")) "bytes" else parameter[0..colon];
+                if (std.mem.find(u8, named, name) == null) return error.SliceUnnamed;
+            }
+            checked += 1;
+        }
+    }
+    try std.testing.expect(checked >= 59);
+}
+
+/// Whether a parameter of the type `kind` points at a caller's memory.
+fn takesMemory(kind: []const u8) bool {
+    inline for (.{ "[]const", "?[]const", "*const [", "?Attributes", "?MutableAttributes", "?Colors", "AlphaTexture", "failure_.Encoded" }) |prefix| {
+        if (std.mem.startsWith(u8, kind, prefix)) return true;
+    }
+    return false;
+}
+
+test apart {
+    var words: [8]u32 = undefined;
+    var failure: Failure = .{};
+    const whole: []u32 = &words;
+    const input: []const u32 = words[0..4];
+    // In place from the same address, for a call that works so and for none
+    // other, and never from an address beside it.
+    try apart(&failure, .optimize_vertex_cache, .{whole[0..4]}, .{input});
+    try apart(&failure, .optimize_vertex_cache, .{whole}, .{input});
+    try std.testing.expectError(error.Overlap, apart(&failure, .generate_vertex_remap, .{whole[0..4]}, .{input}));
+    try std.testing.expectEqual(Frame{ .call = .generate_vertex_remap, .reason = .overlap }, failure.frames()[0]);
+    try std.testing.expectError(error.Overlap, apart(&failure, .optimize_vertex_cache, .{whole[1..5]}, .{input}));
+    // The first output and the first input alone, and outputs never.
+    try std.testing.expectError(error.Overlap, apart(&failure, .simplify, .{whole[0..4]}, .{ words[4..], input }));
+    failure.reset();
+    try std.testing.expectError(error.Overlap, apart(&failure, .optimize_meshlet, .{ whole[0..4], std.mem.sliceAsBytes(whole)[15..20] }, .{}));
+    // Side by side, of no length and absent they share nothing.
+    try apart(&failure, .generate_vertex_remap, .{whole[4..]}, .{ input, @as(?[]const u32, null) });
+    try apart(&failure, .generate_vertex_remap, .{whole[2..2]}, .{input});
 }
 
 test "no module refuses without a frame" {

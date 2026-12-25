@@ -71,6 +71,15 @@ fn checkAttributes(attributes: anytype, vertex_count: usize) check.Error!void {
     if (floats > 0) try check.runs(attr.values.len, vertex_count, attr.stride / @sizeOf(f32), floats);
 }
 
+/// What `apart` is told of an optional stream's own memory.
+fn valuesOf(stream: anytype) ?@FieldType(@typeInfo(@TypeOf(stream)).optional.child, "values") {
+    return if (stream) |given| given.values else null;
+}
+
+fn weightsOf(attributes: anytype) ?[]const f32 {
+    return if (attributes) |given| given.weights else null;
+}
+
 fn lockPtr(vertex_lock: ?[]const VertexFlags, vertex_count: usize) check.Error!?[*]const u8 {
     const lock = vertex_lock orelse return null;
     try check.same(lock.len, vertex_count);
@@ -83,6 +92,7 @@ fn lockPtr(vertex_lock: ?[]const VertexFlags, vertex_count: usize) check.Error!?
 /// `target_error`, 0 or more).
 pub fn simplify(comptime V: type, destination: []u32, indices: []const u32, vertices: []const V, target_index_count: usize, target_error: f32, options: Options, failure: *failure_.Failure) failure_.Error!Result {
     contract.checkVertex(V, 3);
+    try failure_.apart(failure, .simplify, .{destination}, .{ indices, vertices });
     try failure_.held(failure, .simplify, checkMesh(indices, target_index_count, target_error, options));
     try failure_.held(failure, .simplify, check.room(destination.len, indices.len));
     try failure_.bounded(failure, .simplify, indices, vertices.len);
@@ -96,6 +106,7 @@ pub fn simplify(comptime V: type, destination: []u32, indices: []const u32, vert
 /// optional per-vertex lock/protect/priority array.
 pub fn simplifyWithAttributes(comptime V: type, destination: []u32, indices: []const u32, vertices: []const V, attributes: ?Attributes, vertex_lock: ?[]const VertexFlags, target_index_count: usize, target_error: f32, options: Options, failure: *failure_.Failure) failure_.Error!Result {
     contract.checkVertex(V, 3);
+    try failure_.apart(failure, .simplify_with_attributes, .{destination}, .{ indices, vertices, valuesOf(attributes), weightsOf(attributes), vertex_lock });
     try failure_.held(failure, .simplify_with_attributes, checkMesh(indices, target_index_count, target_error, options));
     try failure_.held(failure, .simplify_with_attributes, check.room(destination.len, indices.len));
     try failure_.held(failure, .simplify_with_attributes, checkAttributes(attributes, vertices.len));
@@ -127,6 +138,7 @@ pub fn simplifyWithAttributes(comptime V: type, destination: []u32, indices: []c
 /// the returned indices are a prefix of `indices`.
 pub fn simplifyWithUpdate(comptime V: type, indices: []u32, vertices: []V, attributes: ?MutableAttributes, vertex_lock: ?[]const VertexFlags, target_index_count: usize, target_error: f32, options: Options, failure: *failure_.Failure) failure_.Error!Result {
     contract.checkVertex(V, 3);
+    try failure_.apart(failure, .simplify_with_update, .{ indices, vertices, valuesOf(attributes) }, .{ weightsOf(attributes), vertex_lock });
     try failure_.held(failure, .simplify_with_update, checkMesh(indices, target_index_count, target_error, options));
     try failure_.held(failure, .simplify_with_update, checkAttributes(attributes, vertices.len));
     try failure_.bounded(failure, .simplify_with_update, indices, vertices.len);
@@ -161,6 +173,7 @@ fn placed(failure: *failure_.Failure, call: failure_.Call, comptime V: type, ver
 /// sharing a position; `target_error` is in [0..1].
 pub fn simplifySloppy(comptime V: type, destination: []u32, indices: []const u32, vertices: []const V, vertex_lock: ?[]const VertexFlags, target_index_count: usize, target_error: f32, failure: *failure_.Failure) failure_.Error!Result {
     contract.checkVertex(V, 3);
+    try failure_.apart(failure, .simplify_sloppy, .{destination}, .{ indices, vertices, vertex_lock });
     try failure_.held(failure, .simplify_sloppy, checkMesh(indices, target_index_count, target_error, .{}));
     try failure_.held(failure, .simplify_sloppy, check.room(destination.len, indices.len));
     try failure_.bounded(failure, .simplify_sloppy, indices, vertices.len);
@@ -174,6 +187,7 @@ pub fn simplifySloppy(comptime V: type, destination: []u32, indices: []const u32
 /// `destination`. `target_error` is in [0..1], relative to mesh extents.
 pub fn simplifyPrune(comptime V: type, destination: []u32, indices: []const u32, vertices: []const V, target_error: f32, failure: *failure_.Failure) failure_.Error![]u32 {
     contract.checkVertex(V, 3);
+    try failure_.apart(failure, .simplify_prune, .{destination}, .{ indices, vertices });
     try failure_.held(failure, .simplify_prune, checkMesh(indices, 0, target_error, .{}));
     try failure_.held(failure, .simplify_prune, check.room(destination.len, indices.len));
     try failure_.bounded(failure, .simplify_prune, indices, vertices.len);
@@ -188,6 +202,7 @@ pub fn simplifyPrune(comptime V: type, destination: []u32, indices: []const u32,
 /// given.
 pub fn simplifyPoints(comptime V: type, destination: []u32, vertices: []const V, colors: ?Colors, color_weight: f32, failure: *failure_.Failure) failure_.Error![]u32 {
     contract.checkVertex(V, 3);
+    try failure_.apart(failure, .simplify_points, .{destination}, .{ vertices, valuesOf(colors) });
     try failure_.held(failure, .simplify_points, check.range(destination.len <= vertices.len));
     try failure_.placed(failure, .simplify_points, V, vertices);
     if (colors) |col| {

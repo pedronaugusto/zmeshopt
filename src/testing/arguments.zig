@@ -7,6 +7,7 @@
 const std = @import("std");
 const shakedown = @import("shakedown");
 const zmeshopt = @import("../zmeshopt.zig");
+const failure_ = @import("../failure.zig");
 const gen = shakedown.gen;
 
 const P = [3]f32;
@@ -59,7 +60,12 @@ const Draw = struct {
     s: *shakedown.Source,
     regions: *const Regions,
     used: usize = 0,
-    slices: [10]struct { from: usize, to: usize } = undefined,
+    slices: [10]struct { region: usize, from: usize, to: usize, writes: bool = false } = undefined,
+    /// Whether a slice yet to be taken lies over an earlier one.
+    sharing: bool,
+    /// Whether the call may be given its first input's memory as its first
+    /// output.
+    in_place: bool = false,
     failure: zmeshopt.Failure = .{},
     /// Whether any argument of this call may be wrong. Half the calls have
     /// none, so that every function is also seen to answer.
@@ -77,7 +83,8 @@ const Draw = struct {
             0 => gen.intRange(s, usize, 1, 9),
             else => gen.intRange(s, usize, 254, 258),
         };
-        return .{ .s = s, .regions = regions, .wild = gen.boolean(s), .index_count = triangles * 3, .vertex_count = vertex_count };
+        const wild = gen.boolean(s);
+        return .{ .s = s, .regions = regions, .wild = wild, .sharing = wild and gen.weighted(s, &.{ 3, 1 }) == 1, .index_count = triangles * 3, .vertex_count = vertex_count };
     }
 
     /// Whether this one argument is wrong.
@@ -97,21 +104,44 @@ const Draw = struct {
     }
 
     /// A slice of `n` elements that ends at the closed page, filled with
-    /// the guard byte.
+    /// the guard byte, or one over an earlier slice: at its start or some
+    /// elements into it, with what it holds.
     fn take(d: *Draw, comptime T: type, comptime alignment: usize, n: usize) []align(alignment) T {
+        if (d.sharing and d.used > 0 and gen.weighted(d.s, &.{ 1, 2 }) == 1) {
+            d.sharing = false;
+            const under = d.slices[gen.intRange(d.s, usize, 0, d.used - 1)];
+            const into = @sizeOf(T) * gen.oneOf(d.s, usize, &.{ 0, 0, 1, 3, 4 });
+            const count: usize = @min(n, (region_bytes - guard_bytes) / @sizeOf(T));
+            // Where that leaves too few elements, from as far before the end
+            // as they take, which is over the earlier slice as well.
+            const from = @min(std.mem.alignForward(usize, under.from + into, @max(alignment, 4)), std.mem.alignBackward(usize, region_bytes - count * @sizeOf(T), alignment));
+            const region = d.regions.all[under.region];
+            if (from < under.from) @memset(region.pages[from - guard_bytes .. under.from], guard_byte);
+            d.slices[d.used] = .{ .region = under.region, .from = from, .to = from + count * @sizeOf(T) };
+            d.used += 1;
+            return @as([*]align(alignment) T, @ptrCast(@alignCast(region.pages.ptr + from)))[0..count]; // safe: `from` is aligned, and `count` elements end inside the region
+        }
         const region = d.regions.all[d.used];
         const count: usize = @min(n, (region_bytes - guard_bytes) / @sizeOf(T));
         const from = std.mem.alignBackward(usize, region_bytes - count * @sizeOf(T), alignment);
         const to = from + count * @sizeOf(T);
         @memset(region.pages[from - guard_bytes .. region_bytes], guard_byte);
-        d.slices[d.used] = .{ .from = from, .to = to };
+        d.slices[d.used] = .{ .region = d.used, .from = from, .to = to };
         d.used += 1;
         return @as([*]align(alignment) T, @ptrCast(@alignCast(region.pages.ptr + from)))[0..count]; // safe: `from` is aligned, and `count` elements end inside the region
     }
 
     /// Somewhere to write about `n` elements.
     fn out(d: *Draw, comptime T: type, n: usize) []T {
-        return d.take(T, @alignOf(T), d.near(n));
+        return d.written(d.take(T, @alignOf(T), d.near(n)));
+    }
+
+    /// `slice`, which the call writes to.
+    fn written(d: *Draw, slice: anytype) @TypeOf(slice) {
+        for (d.slices[0..d.used]) |*taken| {
+            if (@intFromPtr(d.regions.all[taken.region].pages.ptr) + taken.from == @intFromPtr(slice.ptr)) taken.writes = true;
+        }
+        return slice;
     }
 
     /// `n` indices below `count`.
@@ -179,12 +209,13 @@ const Draw = struct {
     }
 
     fn streams(d: *Draw, storage: *[3]zmeshopt.Stream, count: usize) []const zmeshopt.Stream {
-        for (storage) |*stream| {
+        const used = storage[0 .. d.integer(usize, 1, 3) % 4];
+        for (used) |*stream| {
             const size = d.integer(usize, 1, 12);
             const stride = if (d.odd()) size -| 1 else size +| gen.oneOf(d.s, usize, &.{ 0, 4 });
             stream.* = .{ .bytes = d.bytes(d.near(@min(stride, 16) * (count -| 1) + @min(size, 16))), .size = size, .stride = stride };
         }
-        return storage[0 .. d.integer(usize, 1, 3) % 4];
+        return used;
     }
 
     fn locks(d: *Draw) ?[]const zmeshopt.SimplifyVertexFlags {
@@ -202,10 +233,31 @@ const Draw = struct {
             const frames: usize = if (result) |_| 0 else |_| 1;
             try std.testing.expectEqual(frames, d.failure.frames().len);
         }
-        for (d.slices[0..d.used], d.regions.all[0..d.used]) |slice, region| {
-            for (region.pages[slice.from - guard_bytes .. slice.from]) |byte| try std.testing.expectEqual(guard_byte, byte);
-            for (region.pages[slice.to..region_bytes]) |byte| try std.testing.expectEqual(guard_byte, byte);
+        for (d.slices[0..d.used], 0..) |slice, i| {
+            // One region for a slice and what lies over it.
+            if (slice.region != i) continue;
+            var from = slice.from;
+            var to = slice.to;
+            for (d.slices[i..d.used]) |over| if (over.region == i) {
+                from = @min(from, over.from);
+                to = @max(to, over.to);
+            };
+            const region = d.regions.all[i];
+            for (region.pages[from - guard_bytes .. from]) |byte| try std.testing.expectEqual(guard_byte, byte);
+            for (region.pages[to..region_bytes]) |byte| try std.testing.expectEqual(guard_byte, byte);
         }
+        const answered = if (@typeInfo(Result) == .error_union) if (result) |_| true else |_| false else true;
+        if (answered) try d.wroteApart();
+    }
+
+    /// No slice the call wrote shares bytes with another, but for one at the
+    /// same address where the call works in place.
+    fn wroteApart(d: *Draw) !void {
+        const slices = d.slices[0..d.used];
+        for (slices, 0..) |a, i| for (slices[i + 1 ..]) |b| {
+            const meet = a.region == b.region and a.from < b.to and b.from < a.to and a.from < a.to and b.from < b.to;
+            if (meet and (a.writes or b.writes) and !(d.in_place and a.from == b.from)) return error.AnsweredOverItsInput;
+        };
     }
 
     /// `result`, held to its contract, or null when the call refused.
@@ -316,7 +368,7 @@ const calls = struct {
 
     pub fn optimizeVertexFetch(d: *Draw) !void {
         const vertices = d.vertices();
-        try d.ends(zmeshopt.optimizeVertexFetch(P, if (gen.boolean(d.s)) vertices else d.out(P, vertices.len), d.indices(), vertices, &d.failure));
+        try d.ends(zmeshopt.optimizeVertexFetch(P, if (gen.boolean(d.s)) vertices else d.out(P, vertices.len), d.written(d.indices()), vertices, &d.failure));
     }
 
     pub fn optimizeVertexFetchRemap(d: *Draw) !void {
@@ -437,7 +489,11 @@ const calls = struct {
     }
 
     pub fn simplifyWithUpdate(d: *Draw) !void {
-        try d.ends(zmeshopt.simplifyWithUpdate(P, d.indices(), d.vertices(), attributes(d, zmeshopt.SimplifyMutableAttributes), d.locks(), d.near(d.index_count / 2), d.unit(), d.mask(zmeshopt.SimplifyOptions), &d.failure));
+        const indices = d.written(d.indices());
+        const vertices = d.written(d.vertices());
+        const given = attributes(d, zmeshopt.SimplifyMutableAttributes);
+        if (given) |attr| _ = d.written(attr.values);
+        try d.ends(zmeshopt.simplifyWithUpdate(P, indices, vertices, given, d.locks(), d.near(d.index_count / 2), d.unit(), d.mask(zmeshopt.SimplifyOptions), &d.failure));
     }
 
     pub fn simplifySloppy(d: *Draw) !void {
@@ -546,12 +602,12 @@ const calls = struct {
 
     pub fn optimizeMeshlet(d: *Draw) !void {
         const vertices = d.below(u32, d.near(d.vertex_count), 1000);
-        try d.ends(zmeshopt.optimizeMeshlet(vertices, d.below(u8, d.near(d.index_count), vertices.len), &d.failure));
+        try d.ends(zmeshopt.optimizeMeshlet(d.written(vertices), d.written(d.below(u8, d.near(d.index_count), vertices.len)), &d.failure));
     }
 
     pub fn optimizeMeshletLevel(d: *Draw) !void {
         const vertices = d.below(u32, d.near(d.vertex_count), 1000);
-        try d.ends(zmeshopt.optimizeMeshletLevel(vertices, d.below(u8, d.near(d.index_count), vertices.len), d.integer(u4, 0, 9), &d.failure));
+        try d.ends(zmeshopt.optimizeMeshletLevel(d.written(vertices), d.written(d.below(u8, d.near(d.index_count), vertices.len)), d.integer(u4, 0, 9), &d.failure));
     }
 
     pub fn computeClusterBounds(d: *Draw) !void {
@@ -672,7 +728,7 @@ const calls = struct {
         if (n > 0 and d.odd()) levels[gen.intRange(d.s, usize, 0, n - 1)] = gen.oneOf(d.s, u8, &.{ 4, 12, 13, 255 });
         if (offsets.len > 0 and d.odd()) offsets[gen.intRange(d.s, usize, 0, offsets.len - 1)] = gen.oneOf(d.s, u32, &.{ 0, @intCast(data.len), std.math.maxInt(u32) });
         if (omm_indices.len > 0 and d.odd()) omm_indices[gen.intRange(d.s, usize, 0, omm_indices.len - 1)] = gen.oneOf(d.s, c_int, &.{ @intCast(n), -5, std.math.maxInt(c_int), std.math.minInt(c_int) });
-        try d.ends(zmeshopt.opacityMapCompact(data, levels, offsets, omm_indices, states, &d.failure));
+        try d.ends(zmeshopt.opacityMapCompact(d.written(data), d.written(levels), d.written(offsets), d.written(omm_indices), states, &d.failure));
     }
 
     pub fn generateTangents(d: *Draw) !void {
@@ -747,84 +803,123 @@ comptime {
     }
 }
 
-/// One case: one of `names`, called once.
-fn holds(comptime names: []const []const u8) fn (*const Regions, *shakedown.Case) anyerror!void {
+/// The `Call` a refusal of the function `name` names, or null for one that
+/// refuses nothing.
+fn callOf(comptime name: []const u8) ?failure_.Call {
+    @setEvalBranchQuota(100_000);
+    var spelled: []const u8 = "";
+    for (name) |ch| spelled = spelled ++ if (std.ascii.isUpper(ch)) &[_]u8{ '_', std.ascii.toLower(ch) } else &[_]u8{ch};
+    for (@typeInfo(failure_.Call).@"enum".field_names) |field| {
+        if (std.mem.eql(u8, field, spelled)) return @field(failure_.Call, field);
+    }
+    return null;
+}
+
+/// One case: one of `names`, called once, and with `sharing` with two of its
+/// slices over one another.
+fn holds(comptime names: []const []const u8, comptime sharing: bool) fn (*const Regions, *shakedown.Case) anyerror!void {
     return struct {
         fn property(regions: *const Regions, case: *shakedown.Case) !void {
             var d: Draw = .init(case.source, regions);
+            if (sharing) d.sharing = true;
             const which = gen.intRange(case.source, usize, 0, names.len - 1);
             inline for (names, 0..) |name, i| if (i == which) {
                 case.note("{s}: {d} indices, {d} vertices", .{ name, d.index_count, d.vertex_count });
+                if (comptime callOf(name)) |call| d.in_place = failure_.inPlace(call);
                 return @field(calls, name)(&d);
             };
         }
     }.property;
 }
 
+/// Every call here that takes a slice to write and another slice.
+const writers = [_][]const u8{
+    "generateVertexRemap",             "generateVertexRemapMulti",  "generateVertexRemapCustom",      "remapVertexBuffer",
+    "remapIndexBuffer",                "generatePositionRemap",     "generateProvokingIndexBuffer",   "filterIndexBuffer",
+    "filterIndexBufferMulti",          "generateShadowIndexBuffer", "generateShadowIndexBufferMulti", "generateAdjacencyIndexBuffer",
+    "generateTessellationIndexBuffer", "optimizeVertexCache",       "optimizeVertexCacheStrip",       "optimizeVertexCacheFifo",
+    "optimizeOverdraw",                "optimizeVertexFetch",       "optimizeVertexFetchRemap",       "encodeIndexBuffer",
+    "encodeIndexSequence",             "encodeMeshlet",             "encodeVertexBuffer",             "encodeVertexBufferLevel",
+    "encodeFilterOct",                 "encodeFilterQuat",          "encodeFilterExp",                "encodeFilterColor",
+    "simplify",                        "simplifyWithAttributes",    "simplifyWithUpdate",             "simplifySloppy",
+    "simplifyPrune",                   "simplifyPoints",            "stripify",                       "unstripify",
+    "buildMeshlets",                   "buildMeshletsScan",         "buildMeshletsFlex",              "buildMeshletsSpatial",
+    "optimizeMeshlet",                 "optimizeMeshletLevel",      "extractMeshletIndices",          "partitionClusters",
+    "partitionClustersBySharing",      "spatialSortRemap",          "spatialSortTriangles",           "spatialClusterPoints",
+    "opacityMapMeasure",               "opacityMapRasterize",       "opacityMapCompact",              "generateTangents",
+    "generateNormals",                 "remesh",
+};
+
+test "no call answers with an output over an input it does not take in place" {
+    const regions: Regions = try .init();
+    defer regions.deinit();
+    try shakedown.check(std.testing.allocator, &regions, holds(&writers, true), .{ .cases = 6000 });
+}
+
 test "any arguments to the remapping calls are answered or refused, and stay in their slices" {
     const regions: Regions = try .init();
     defer regions.deinit();
-    try shakedown.check(std.testing.allocator, &regions, holds(&.{ "generateVertexRemap", "generateVertexRemapMulti", "generateVertexRemapCustom", "remapVertexBuffer", "remapIndexBuffer", "generatePositionRemap", "generateProvokingIndexBuffer" }), .{});
+    try shakedown.check(std.testing.allocator, &regions, holds(&.{ "generateVertexRemap", "generateVertexRemapMulti", "generateVertexRemapCustom", "remapVertexBuffer", "remapIndexBuffer", "generatePositionRemap", "generateProvokingIndexBuffer" }, false), .{});
 }
 
 test "any arguments to the index generators are answered or refused, and stay in their slices" {
     const regions: Regions = try .init();
     defer regions.deinit();
-    try shakedown.check(std.testing.allocator, &regions, holds(&.{ "filterIndexBuffer", "filterIndexBufferMulti", "generateShadowIndexBuffer", "generateShadowIndexBufferMulti", "generateAdjacencyIndexBuffer", "generateTessellationIndexBuffer" }), .{});
+    try shakedown.check(std.testing.allocator, &regions, holds(&.{ "filterIndexBuffer", "filterIndexBufferMulti", "generateShadowIndexBuffer", "generateShadowIndexBufferMulti", "generateAdjacencyIndexBuffer", "generateTessellationIndexBuffer" }, false), .{});
 }
 
 test "any arguments to the vertex cache and fetch calls are answered or refused, and stay in their slices" {
     const regions: Regions = try .init();
     defer regions.deinit();
-    try shakedown.check(std.testing.allocator, &regions, holds(&.{ "optimizeVertexCache", "optimizeVertexCacheStrip", "optimizeVertexCacheFifo", "optimizeOverdraw", "optimizeVertexFetch", "optimizeVertexFetchRemap" }), .{});
+    try shakedown.check(std.testing.allocator, &regions, holds(&.{ "optimizeVertexCache", "optimizeVertexCacheStrip", "optimizeVertexCacheFifo", "optimizeOverdraw", "optimizeVertexFetch", "optimizeVertexFetchRemap" }, false), .{});
 }
 
 test "any arguments to the encoders are answered or refused, and stay in their slices" {
     const regions: Regions = try .init();
     defer regions.deinit();
-    try shakedown.check(std.testing.allocator, &regions, holds(&.{ "encodeIndexVersion", "encodeIndexBufferBound", "encodeIndexBuffer", "encodeIndexSequenceBound", "encodeIndexSequence", "encodeMeshletBound", "encodeMeshlet", "encodeVertexVersion", "encodeVertexBufferBound", "encodeVertexBuffer", "encodeVertexBufferLevel" }), .{});
+    try shakedown.check(std.testing.allocator, &regions, holds(&.{ "encodeIndexVersion", "encodeIndexBufferBound", "encodeIndexBuffer", "encodeIndexSequenceBound", "encodeIndexSequence", "encodeMeshletBound", "encodeMeshlet", "encodeVertexVersion", "encodeVertexBufferBound", "encodeVertexBuffer", "encodeVertexBufferLevel" }, false), .{});
 }
 
 test "any arguments to the filters and quantizers are answered or refused, and stay in their slices" {
     const regions: Regions = try .init();
     defer regions.deinit();
-    try shakedown.check(std.testing.allocator, &regions, holds(&.{ "decodeFilterOct", "decodeFilterQuat", "decodeFilterExp", "decodeFilterColor", "encodeFilterOct", "encodeFilterQuat", "encodeFilterExp", "encodeFilterColor", "quantizeHalf", "quantizeFloat", "dequantizeHalf", "quantizeUnorm", "quantizeSnorm", "computePositionExponent" }), .{});
+    try shakedown.check(std.testing.allocator, &regions, holds(&.{ "decodeFilterOct", "decodeFilterQuat", "decodeFilterExp", "decodeFilterColor", "encodeFilterOct", "encodeFilterQuat", "encodeFilterExp", "encodeFilterColor", "quantizeHalf", "quantizeFloat", "dequantizeHalf", "quantizeUnorm", "quantizeSnorm", "computePositionExponent" }, false), .{});
 }
 
 test "any arguments to the simplifiers are answered or refused, and stay in their slices" {
     const regions: Regions = try .init();
     defer regions.deinit();
-    try shakedown.check(std.testing.allocator, &regions, holds(&.{ "simplify", "simplifyWithAttributes", "simplifyWithUpdate", "simplifySloppy", "simplifyPrune", "simplifyPoints", "simplifyScale" }), .{});
+    try shakedown.check(std.testing.allocator, &regions, holds(&.{ "simplify", "simplifyWithAttributes", "simplifyWithUpdate", "simplifySloppy", "simplifyPrune", "simplifyPoints", "simplifyScale" }, false), .{});
 }
 
 test "any arguments to the strip and analysis calls are answered or refused, and stay in their slices" {
     const regions: Regions = try .init();
     defer regions.deinit();
-    try shakedown.check(std.testing.allocator, &regions, holds(&.{ "stripifyBound", "stripify", "unstripifyBound", "unstripify", "analyzeVertexCache", "analyzeVertexFetch", "analyzeOverdraw", "analyzeCoverage" }), .{});
+    try shakedown.check(std.testing.allocator, &regions, holds(&.{ "stripifyBound", "stripify", "unstripifyBound", "unstripify", "analyzeVertexCache", "analyzeVertexFetch", "analyzeOverdraw", "analyzeCoverage" }, false), .{});
 }
 
 test "any arguments to the meshlet builders are answered or refused, and stay in their slices" {
     const regions: Regions = try .init();
     defer regions.deinit();
-    try shakedown.check(std.testing.allocator, &regions, holds(&.{ "buildMeshletsBound", "buildMeshlets", "buildMeshletsScan", "buildMeshletsFlex", "buildMeshletsSpatial" }), .{});
+    try shakedown.check(std.testing.allocator, &regions, holds(&.{ "buildMeshletsBound", "buildMeshlets", "buildMeshletsScan", "buildMeshletsFlex", "buildMeshletsSpatial" }, false), .{});
 }
 
 test "any arguments to the meshlet and cluster calls are answered or refused, and stay in their slices" {
     const regions: Regions = try .init();
     defer regions.deinit();
-    try shakedown.check(std.testing.allocator, &regions, holds(&.{ "optimizeMeshlet", "optimizeMeshletLevel", "computeClusterBounds", "computeMeshletBounds", "computeSphereBounds", "extractMeshletIndices", "meshletVertexSlice", "meshletTriangleSlice", "partitionClusters", "partitionClustersBySharing" }), .{});
+    try shakedown.check(std.testing.allocator, &regions, holds(&.{ "optimizeMeshlet", "optimizeMeshletLevel", "computeClusterBounds", "computeMeshletBounds", "computeSphereBounds", "extractMeshletIndices", "meshletVertexSlice", "meshletTriangleSlice", "partitionClusters", "partitionClustersBySharing" }, false), .{});
 }
 
 test "any arguments to the spatial and opacity calls are answered or refused, and stay in their slices" {
     const regions: Regions = try .init();
     defer regions.deinit();
-    try shakedown.check(std.testing.allocator, &regions, holds(&.{ "spatialSortRemap", "spatialSortTriangles", "spatialClusterPoints", "opacityMapMeasure", "opacityMapRasterize", "opacityMapEntrySize", "opacityMapCompact" }), .{});
+    try shakedown.check(std.testing.allocator, &regions, holds(&.{ "spatialSortRemap", "spatialSortTriangles", "spatialClusterPoints", "opacityMapMeasure", "opacityMapRasterize", "opacityMapEntrySize", "opacityMapCompact" }, false), .{});
 }
 
 test "any arguments to the surface calls are answered or refused, and stay in their slices" {
     const regions: Regions = try .init();
     defer regions.deinit();
-    try shakedown.check(std.testing.allocator, &regions, holds(&.{ "generateTangents", "generateNormals", "remeshBound", "remesh" }), .{});
+    try shakedown.check(std.testing.allocator, &regions, holds(&.{ "generateTangents", "generateNormals", "remeshBound", "remesh" }, false), .{});
 }
 
 comptime {

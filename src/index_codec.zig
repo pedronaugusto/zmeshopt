@@ -22,6 +22,7 @@ pub const IndexCodecVersion = enum(c_int) {
 /// Encodes a triangle-list index buffer (<1.5 bytes/triangle typical);
 /// returns the written prefix. Size `buffer` with `encodeIndexBufferBound`.
 pub fn encodeIndexBuffer(buffer: []u8, indices: []const u32, failure: *failure_.Failure) failure_.Error![]u8 {
+    try failure_.apart(failure, .encode_index_buffer, .{buffer}, .{indices});
     try failure_.held(failure, .encode_index_buffer, check.triangles(indices.len));
     const n = c.meshopt_encodeIndexBuffer(buffer.ptr, buffer.len, indices.ptr, indices.len);
     if (n == 0) return failure_.refuse(failure, .encode_index_buffer, error.BufferTooSmall);
@@ -49,6 +50,7 @@ pub fn decodeIndexBuffer(comptime I: type, destination: []I, encoded: failure_.E
     comptime if (I != u16 and I != u32) @compileError("zmeshopt: the index codec decodes to u16 or u32, not " ++ @typeName(I));
     try failure_.held(failure, .decode_index_buffer, check.triangles(destination.len));
     const bytes = encoded.readForParse();
+    try failure_.apart(failure, .decode_index_buffer, .{destination}, .{bytes});
     try failure_.decoded(failure, .decode_index_buffer, c.meshopt_decodeIndexBuffer(destination.ptr, destination.len, @sizeOf(I), bytes.ptr, bytes.len));
 }
 
@@ -63,6 +65,7 @@ pub fn decodeIndexVersion(encoded: failure_.Encoded) ?u32 {
 /// Encodes an index sequence (arbitrary topology; prefer `encodeIndexBuffer`
 /// for triangle lists); returns the written prefix.
 pub fn encodeIndexSequence(buffer: []u8, indices: []const u32, failure: *failure_.Failure) failure_.Error![]u8 {
+    try failure_.apart(failure, .encode_index_sequence, .{buffer}, .{indices});
     const n = c.meshopt_encodeIndexSequence(buffer.ptr, buffer.len, indices.ptr, indices.len);
     if (n == 0) return failure_.refuse(failure, .encode_index_sequence, error.BufferTooSmall);
     return buffer[0..n];
@@ -79,6 +82,7 @@ pub fn encodeIndexSequenceBound(index_count: usize, vertex_count: usize, failure
 pub fn decodeIndexSequence(comptime I: type, destination: []I, encoded: failure_.Encoded, failure: *failure_.Failure) failure_.Error!void {
     comptime if (I != u16 and I != u32) @compileError("zmeshopt: the index codec decodes to u16 or u32, not " ++ @typeName(I));
     const bytes = encoded.readForParse();
+    try failure_.apart(failure, .decode_index_sequence, .{destination}, .{bytes});
     try failure_.decoded(failure, .decode_index_sequence, c.meshopt_decodeIndexSequence(destination.ptr, destination.len, @sizeOf(I), bytes.ptr, bytes.len));
 }
 

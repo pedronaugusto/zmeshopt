@@ -24,6 +24,7 @@ pub const NormalOptions = struct {
 /// slower). `P`'s first 12 bytes are the position float3.
 pub fn generateNormals(comptime P: type, result: [][3]f32, indices: ?[]const u32, positions: []const P, options: NormalOptions, failure: *failure_.Failure) failure_.Error!void {
     contract.checkVertex(P, 3);
+    try failure_.apart(failure, .generate_normals, .{result}, .{ indices, positions });
     if (indices) |ix| try failure_.bounded(failure, .generate_normals, ix, positions.len);
     try failure_.placedEach(failure, .generate_normals, P, positions);
     const index_count = if (indices) |ix| ix.len else positions.len;

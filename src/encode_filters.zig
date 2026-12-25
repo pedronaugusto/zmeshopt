@@ -18,6 +18,7 @@ pub const EncodeExpMode = c.EncodeExpMode;
 /// one float4 per element (Z will store 1.0, W is preserved as a snorm).
 pub fn encodeFilterOct(comptime E: type, destination: []E, bits: u5, data: []const [4]f32, failure: *failure_.Failure) failure_.Error!void {
     contract.checkElement(E, &.{ 4, 8 });
+    try failure_.apart(failure, .encode_filter_oct, .{destination}, .{data});
     try failure_.held(failure, .encode_filter_oct, check.range(bits >= 2));
     try failure_.held(failure, .encode_filter_oct, check.range(bits <= if (@sizeOf(E) == 4) 8 else 16));
     try failure_.held(failure, .encode_filter_oct, check.same(data.len, destination.len));
@@ -28,6 +29,7 @@ pub fn encodeFilterOct(comptime E: type, destination: []E, bits: u5, data: []con
 /// 8-byte elements; input is one float4 per element.
 pub fn encodeFilterQuat(comptime E: type, destination: []E, bits: u5, data: []const [4]f32, failure: *failure_.Failure) failure_.Error!void {
     contract.checkElement(E, &.{8});
+    try failure_.apart(failure, .encode_filter_quat, .{destination}, .{data});
     try failure_.held(failure, .encode_filter_quat, check.range(bits >= 4));
     try failure_.held(failure, .encode_filter_quat, check.range(bits <= 16));
     try failure_.held(failure, .encode_filter_quat, check.same(data.len, destination.len));
@@ -48,6 +50,7 @@ fn largest(bits: u5) f32 {
 /// per element.
 pub fn encodeFilterExp(comptime E: type, destination: []E, bits: u5, data: []const f32, mode: EncodeExpMode, failure: *failure_.Failure) failure_.Error!void {
     comptime if (@sizeOf(E) == 0 or @sizeOf(E) % 4 != 0 or @sizeOf(E) > 256) @compileError("zmeshopt: " ++ @typeName(E) ++ " is not whole 4-byte components in at most 256 bytes");
+    try failure_.apart(failure, .encode_filter_exp, .{destination}, .{data});
     try failure_.held(failure, .encode_filter_exp, check.range(bits >= 1));
     try failure_.held(failure, .encode_filter_exp, check.range(bits <= 24));
     try failure_.held(failure, .encode_filter_exp, check.same(data.len, destination.len * (@sizeOf(E) / 4)));
@@ -60,6 +63,7 @@ pub fn encodeFilterExp(comptime E: type, destination: []E, bits: u5, data: []con
 /// 8-byte up to 16; input is one float4 per element.
 pub fn encodeFilterColor(comptime E: type, destination: []E, bits: u5, data: []const [4]f32, failure: *failure_.Failure) failure_.Error!void {
     contract.checkElement(E, &.{ 4, 8 });
+    try failure_.apart(failure, .encode_filter_color, .{destination}, .{data});
     try failure_.held(failure, .encode_filter_color, check.range(bits >= 2));
     try failure_.held(failure, .encode_filter_color, check.range(bits <= if (@sizeOf(E) == 4) 8 else 16));
     try failure_.held(failure, .encode_filter_color, check.same(data.len, destination.len));

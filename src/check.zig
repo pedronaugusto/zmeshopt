@@ -17,7 +17,8 @@ pub const Error = error{
     LengthMismatch,
     /// A parameter outside the range upstream accepts.
     OutOfRange,
-    /// A destination that shares bytes with the input it is made from.
+    /// An output that shares bytes with an input or another output, where the
+    /// call does not work in place.
     Overlap,
 };
 
@@ -155,14 +156,6 @@ fn divisible(low: @Vector(3, f32), high: @Vector(3, f32)) Error!void {
     try range(extent == 0 or extent >= smallest_extent);
 }
 
-/// `destination` shares no byte with `input`.
-pub fn apart(destination: []const u32, input: []const u32) Error!void {
-    if (destination.len == 0 or input.len == 0) return;
-    const a = @intFromPtr(destination.ptr);
-    const b = @intFromPtr(input.ptr);
-    if (a < b + input.len * @sizeOf(u32) and b < a + destination.len * @sizeOf(u32)) return error.Overlap;
-}
-
 /// The position of the first of `indices` at or past `count`, or null.
 /// Upstream reads or writes at every index and only asserts the bound.
 pub fn firstPast(indices: anytype, count: usize) ?usize {
@@ -264,14 +257,6 @@ test firstFarOfTriangles {
     try std.testing.expectError(error.OutOfRange, firstFarOfTriangles([3]f32, &vertices, &.{ 0, 1, 2, 0, 2, 1, 1, 0, 2, 1, 2, 0, 2, 0, 1, 2, 1, 0 }));
     try std.testing.expectEqual(@as(?u32, null), try firstFarOfTriangles([3]f32, &vertices, &.{ 0, 1, 2, 0, 2, 4 }));
     try std.testing.expectEqual(@as(?u32, 3), try firstFarOfTriangles([3]f32, &vertices, &.{ 0, 1, 2, 0, 3, 4 }));
-}
-
-test apart {
-    var words: [6]u32 = undefined;
-    try apart(words[0..3], words[3..]);
-    try apart(words[0..0], &words);
-    try std.testing.expectError(error.Overlap, apart(&words, &words));
-    try std.testing.expectError(error.Overlap, apart(words[0..4], words[3..]));
 }
 
 test firstPast {

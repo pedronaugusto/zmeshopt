@@ -9,10 +9,12 @@ const c = @import("c.zig").cache;
 const contract = @import("contract.zig");
 
 /// Reorders indices to reduce GPU vertex shader invocations. Call per draw
-/// range if the index buffer holds several. `destination` may alias `indices`.
+/// range if the index buffer holds several. `destination` may start where
+/// `indices` does.
 /// Upstream allocates by `vertex_count`, and an allocation that fails ends the
 /// process: hold a count from a file to the vertices the file has.
 pub fn optimizeVertexCache(destination: []u32, indices: []const u32, vertex_count: usize, failure: *failure_.Failure) failure_.Error!void {
+    try failure_.apart(failure, .optimize_vertex_cache, .{destination}, .{indices});
     try failure_.held(failure, .optimize_vertex_cache, check.triangles(indices.len));
     try failure_.held(failure, .optimize_vertex_cache, check.room(destination.len, indices.len));
     try failure_.bounded(failure, .optimize_vertex_cache, indices, vertex_count);
@@ -24,6 +26,7 @@ pub fn optimizeVertexCache(destination: []u32, indices: []const u32, vertex_coun
 /// Upstream allocates by `vertex_count`, and an allocation that fails ends the
 /// process: hold a count from a file to the vertices the file has.
 pub fn optimizeVertexCacheStrip(destination: []u32, indices: []const u32, vertex_count: usize, failure: *failure_.Failure) failure_.Error!void {
+    try failure_.apart(failure, .optimize_vertex_cache_strip, .{destination}, .{indices});
     try failure_.held(failure, .optimize_vertex_cache_strip, check.triangles(indices.len));
     try failure_.held(failure, .optimize_vertex_cache_strip, check.room(destination.len, indices.len));
     try failure_.bounded(failure, .optimize_vertex_cache_strip, indices, vertex_count);
@@ -35,6 +38,7 @@ pub fn optimizeVertexCacheStrip(destination: []u32, indices: []const u32, vertex
 /// Upstream allocates by `vertex_count`, and an allocation that fails ends the
 /// process: hold a count from a file to the vertices the file has.
 pub fn optimizeVertexCacheFifo(destination: []u32, indices: []const u32, vertex_count: usize, cache_size: u32, failure: *failure_.Failure) failure_.Error!void {
+    try failure_.apart(failure, .optimize_vertex_cache_fifo, .{destination}, .{indices});
     try failure_.held(failure, .optimize_vertex_cache_fifo, check.triangles(indices.len));
     try failure_.held(failure, .optimize_vertex_cache_fifo, check.range(cache_size >= 3));
     try failure_.held(failure, .optimize_vertex_cache_fifo, check.room(destination.len, indices.len));
@@ -45,9 +49,10 @@ pub fn optimizeVertexCacheFifo(destination: []u32, indices: []const u32, vertex_
 /// Reorders indices to reduce overdraw. `indices` must already be the OUTPUT
 /// of `optimizeVertexCache`. `threshold` is how much cache efficiency may
 /// degrade (1.05 = up to 5%). `V`'s first 12 bytes are the position float3.
-/// `destination` may alias `indices` (overdrawoptimizer.cpp).
+/// `destination` may start where `indices` does (overdrawoptimizer.cpp).
 pub fn optimizeOverdraw(comptime V: type, destination: []u32, indices: []const u32, vertices: []const V, threshold: f32, failure: *failure_.Failure) failure_.Error!void {
     contract.checkVertex(V, 3);
+    try failure_.apart(failure, .optimize_overdraw, .{destination}, .{ indices, vertices });
     try failure_.held(failure, .optimize_overdraw, check.triangles(indices.len));
     try failure_.held(failure, .optimize_overdraw, check.room(destination.len, indices.len));
     try failure_.bounded(failure, .optimize_overdraw, indices, vertices.len);
@@ -58,9 +63,10 @@ pub fn optimizeOverdraw(comptime V: type, destination: []u32, indices: []const u
 /// Reorders vertices (rewriting `indices` in place) to reduce GPU memory
 /// fetches; returns the unique vertex count. Single-stream only — for
 /// multiple streams use `optimizeVertexFetchRemap` plus the remap functions.
-/// `destination` may alias `vertices` (vfetchoptimizer.cpp).
+/// `destination` may start where `vertices` does (vfetchoptimizer.cpp).
 pub fn optimizeVertexFetch(comptime V: type, destination: []V, indices: []u32, vertices: []const V, failure: *failure_.Failure) failure_.Error!usize {
     contract.checkVertexSize(V);
+    try failure_.apart(failure, .optimize_vertex_fetch, .{ destination, indices }, .{vertices});
     try failure_.held(failure, .optimize_vertex_fetch, check.room(destination.len, vertices.len));
     try failure_.bounded(failure, .optimize_vertex_fetch, indices, vertices.len);
     return c.meshopt_optimizeVertexFetch(destination.ptr, indices.ptr, indices.len, vertices.ptr, vertices.len, @sizeOf(V));
@@ -69,6 +75,7 @@ pub fn optimizeVertexFetch(comptime V: type, destination: []V, indices: []u32, v
 /// Generates a vertex fetch remap table instead of reordering directly;
 /// returns the unique vertex count. `destination.len` is the vertex count.
 pub fn optimizeVertexFetchRemap(destination: []u32, indices: []const u32, failure: *failure_.Failure) failure_.Error!usize {
+    try failure_.apart(failure, .optimize_vertex_fetch_remap, .{destination}, .{indices});
     try failure_.bounded(failure, .optimize_vertex_fetch_remap, indices, destination.len);
     return c.meshopt_optimizeVertexFetchRemap(destination.ptr, indices.ptr, indices.len, destination.len);
 }

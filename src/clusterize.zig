@@ -63,6 +63,7 @@ fn checkBuildBuffers(meshlets: []const Meshlet, meshlet_vertices: []u32, meshlet
 /// cone culling is unused, and trades cluster size for culling efficiency.
 pub fn buildMeshlets(comptime V: type, meshlets: []Meshlet, meshlet_vertices: []u32, meshlet_triangles: []u8, indices: []const u32, vertices: []const V, max_vertices: usize, max_triangles: usize, cone_weight: f32, failure: *failure_.Failure) failure_.Error![]Meshlet {
     contract.checkVertex(V, 3);
+    try failure_.apart(failure, .build_meshlets, .{ meshlets, meshlet_vertices, meshlet_triangles }, .{ indices, vertices });
     try failure_.held(failure, .build_meshlets, checkBuildBuffers(meshlets, meshlet_vertices, meshlet_triangles, indices.len, max_vertices, max_triangles, max_triangles));
     try failure_.held(failure, .build_meshlets, check.range(cone_weight >= 0 and cone_weight <= 1));
     try failure_.bounded(failure, .build_meshlets, indices, vertices.len);
@@ -76,6 +77,7 @@ pub fn buildMeshlets(comptime V: type, meshlets: []Meshlet, meshlet_vertices: []
 /// Upstream allocates by `vertex_count`, and an allocation that fails ends the
 /// process: hold a count from a file to the vertices the file has.
 pub fn buildMeshletsScan(meshlets: []Meshlet, meshlet_vertices: []u32, meshlet_triangles: []u8, indices: []const u32, vertex_count: usize, max_vertices: usize, max_triangles: usize, failure: *failure_.Failure) failure_.Error![]Meshlet {
+    try failure_.apart(failure, .build_meshlets_scan, .{ meshlets, meshlet_vertices, meshlet_triangles }, .{indices});
     try failure_.held(failure, .build_meshlets_scan, checkBuildBuffers(meshlets, meshlet_vertices, meshlet_triangles, indices.len, max_vertices, max_triangles, max_triangles));
     try failure_.bounded(failure, .build_meshlets_scan, indices, vertex_count);
     const n = c.meshopt_buildMeshletsScan(meshlets.ptr, meshlet_vertices.ptr, meshlet_triangles.ptr, indices.ptr, indices.len, vertex_count, max_vertices, max_triangles);
@@ -105,6 +107,7 @@ fn meshletsBound(index_count: usize, max_vertices: usize, max_triangles: usize) 
 /// `cone_weight` is as in `buildMeshlets`.
 pub fn buildMeshletsFlex(comptime V: type, meshlets: []Meshlet, meshlet_vertices: []u32, meshlet_triangles: []u8, indices: []const u32, vertices: []const V, max_vertices: usize, min_triangles: usize, max_triangles: usize, cone_weight: f32, split_factor: f32, failure: *failure_.Failure) failure_.Error![]Meshlet {
     contract.checkVertex(V, 3);
+    try failure_.apart(failure, .build_meshlets_flex, .{ meshlets, meshlet_vertices, meshlet_triangles }, .{ indices, vertices });
     try failure_.held(failure, .build_meshlets_flex, checkBuildBuffers(meshlets, meshlet_vertices, meshlet_triangles, indices.len, max_vertices, min_triangles, max_triangles));
     try failure_.held(failure, .build_meshlets_flex, check.range(cone_weight >= 0 and cone_weight <= 1));
     try failure_.held(failure, .build_meshlets_flex, check.atLeast(split_factor, 0));
@@ -119,6 +122,7 @@ pub fn buildMeshletsFlex(comptime V: type, meshlets: []Meshlet, meshlet_vertices
 /// safe default).
 pub fn buildMeshletsSpatial(comptime V: type, meshlets: []Meshlet, meshlet_vertices: []u32, meshlet_triangles: []u8, indices: []const u32, vertices: []const V, max_vertices: usize, min_triangles: usize, max_triangles: usize, fill_weight: f32, failure: *failure_.Failure) failure_.Error![]Meshlet {
     contract.checkVertex(V, 3);
+    try failure_.apart(failure, .build_meshlets_spatial, .{ meshlets, meshlet_vertices, meshlet_triangles }, .{ indices, vertices });
     try failure_.held(failure, .build_meshlets_spatial, checkBuildBuffers(meshlets, meshlet_vertices, meshlet_triangles, indices.len, max_vertices, min_triangles, max_triangles));
     try failure_.held(failure, .build_meshlets_spatial, check.atLeast(fill_weight, 0));
     try failure_.bounded(failure, .build_meshlets_spatial, indices, vertices.len);
@@ -131,6 +135,7 @@ pub fn buildMeshletsSpatial(comptime V: type, meshlets: []Meshlet, meshlet_verti
 /// slices `vertexSlice`/`triangleSlice` produce, at most 256 vertices and
 /// 512 triangles.
 pub fn optimizeMeshlet(meshlet_vertices: []u32, meshlet_triangles: []u8, failure: *failure_.Failure) failure_.Error!void {
+    try failure_.apart(failure, .optimize_meshlet, .{ meshlet_vertices, meshlet_triangles }, .{});
     try failure_.held(failure, .optimize_meshlet, checkMeshlet(meshlet_vertices.len, meshlet_triangles.len));
     try failure_.bounded(failure, .optimize_meshlet, meshlet_triangles, meshlet_vertices.len);
     c.meshopt_optimizeMeshlet(meshlet_vertices.ptr, meshlet_triangles.ptr, meshlet_triangles.len / 3, meshlet_vertices.len);
@@ -140,6 +145,7 @@ pub fn optimizeMeshlet(meshlet_vertices: []u32, meshlet_triangles: []u8, failure
 /// codec sweet spot). Levels >= 1 may rotate triangle corners, which changes
 /// the provoking vertex and affects OMM data.
 pub fn optimizeMeshletLevel(meshlet_vertices: []u32, meshlet_triangles: []u8, level: u4, failure: *failure_.Failure) failure_.Error!void {
+    try failure_.apart(failure, .optimize_meshlet_level, .{ meshlet_vertices, meshlet_triangles }, .{});
     try failure_.held(failure, .optimize_meshlet_level, checkMeshlet(meshlet_vertices.len, meshlet_triangles.len));
     try failure_.held(failure, .optimize_meshlet_level, check.range(level <= 9));
     try failure_.bounded(failure, .optimize_meshlet_level, meshlet_triangles, meshlet_vertices.len);
@@ -184,6 +190,7 @@ pub fn computeSphereBounds(comptime V: type, positions: []const V, radii: ?[]con
 /// unique vertex count. `indices.len / 3` is at most 512, and more than 256
 /// different indices are refused.
 pub fn extractMeshletIndices(vertices: []u32, triangles: []u8, indices: []const u32, failure: *failure_.Failure) failure_.Error!usize {
+    try failure_.apart(failure, .extract_meshlet_indices, .{ vertices, triangles }, .{indices});
     try failure_.held(failure, .extract_meshlet_indices, check.triangles(indices.len));
     try failure_.held(failure, .extract_meshlet_indices, check.range(indices.len / 3 <= 512));
     try failure_.held(failure, .extract_meshlet_indices, check.room(vertices.len, @min(indices.len, 256)));

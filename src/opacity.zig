@@ -65,6 +65,7 @@ const smallest_edge: f32 = 1e-20;
 /// texels of area, and one of 0 does not. `V` leads with the UV float2, finite and within 2^28 texels.
 pub fn opacityMapMeasure(comptime V: type, levels: []u8, sources: []u32, omm_indices: []c_int, indices: []const u32, uvs: []const V, texture_width: u32, texture_height: u32, max_level: u4, target_edge: f32, failure: *failure_.Failure) failure_.Error!usize {
     contract.checkVertex(V, 2);
+    try failure_.apart(failure, .opacity_map_measure, .{ levels, sources, omm_indices }, .{ indices, uvs });
     try failure_.held(failure, .opacity_map_measure, check.triangles(indices.len));
     const triangle_count = indices.len / 3;
     try failure_.held(failure, .opacity_map_measure, check.room(levels.len, triangle_count));
@@ -83,6 +84,7 @@ pub fn opacityMapMeasure(comptime V: type, levels: []u8, sources: []u32, omm_ind
 /// sampling the alpha texture (bilinear, 0.5 cutoff). Size `result` with
 /// `opacityMapEntrySize`.
 pub fn opacityMapRasterize(result: []u8, level: u4, states: OpacityStates, uv0: *const [2]f32, uv1: *const [2]f32, uv2: *const [2]f32, texture: AlphaTexture, failure: *failure_.Failure) failure_.Error!void {
+    try failure_.apart(failure, .opacity_map_rasterize, .{result}, .{ texture.data, uv0, uv1, uv2 });
     try failure_.held(failure, .opacity_map_rasterize, check.range(level <= max_subdivision));
     try failure_.held(failure, .opacity_map_rasterize, check.room(result.len, c.meshopt_opacityMapEntrySize(level, @backingInt(states))));
     try failure_.held(failure, .opacity_map_rasterize, texture.held());
@@ -103,6 +105,7 @@ pub fn opacityMapEntrySize(level: u4, states: OpacityStates, failure: *failure_.
 /// sum of their sizes, and each index, one a triangle, is negative or names an
 /// entry.
 pub fn opacityMapCompact(data: []u8, levels: []u8, offsets: []u32, omm_indices: []c_int, states: OpacityStates, failure: *failure_.Failure) failure_.Error!usize {
+    try failure_.apart(failure, .opacity_map_compact, .{ data, levels, offsets, omm_indices }, .{});
     try failure_.held(failure, .opacity_map_compact, check.same(offsets.len, levels.len));
     // Upstream writes each entry behind those it kept before it knows whether
     // to keep it, so entries that share bytes would run past `data`.

@@ -30,6 +30,7 @@ pub fn remeshBound(comptime P: type, indices: []const u32, positions: []const P,
 /// unindexed; `generateVertexRemap` indexes them. A `destination` the mesh
 /// does not fit is refused, partly written; `remeshBound` sizes one it does.
 pub fn remesh(comptime P: type, destination: []Triangle, indices: []const u32, positions: []const P, resolution: Resolution, options: RemeshOptions, failure: *failure_.Failure) failure_.Error![]Triangle {
+    try failure_.apart(failure, .remesh, .{destination}, .{ indices, positions });
     try checkMesh(P, .remesh, indices, positions, failure);
     const count = call(P, contract.floatsMut(destination), destination.len, indices, positions, resolution, options);
     try failure_.held(failure, .remesh, check.room(destination.len, count));

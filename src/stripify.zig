@@ -14,8 +14,8 @@ const c = @import("c.zig").stripify;
 /// Upstream allocates by `vertex_count`, and an allocation that fails ends the
 /// process: hold a count from a file to the vertices the file has.
 pub fn stripify(destination: []u32, indices: []const u32, vertex_count: usize, restart_index: u32, failure: *failure_.Failure) failure_.Error![]u32 {
+    try failure_.apart(failure, .stripify, .{destination}, .{indices});
     try failure_.held(failure, .stripify, check.triangles(indices.len));
-    try failure_.held(failure, .stripify, check.apart(destination, indices));
     try failure_.held(failure, .stripify, check.room(destination.len, try stripifyBound(indices.len, failure)));
     try failure_.bounded(failure, .stripify, indices, vertex_count);
     // Two empty slices may point to one place, which upstream asserts against.
@@ -35,7 +35,7 @@ pub fn stripifyBound(index_count: usize, failure: *failure_.Failure) failure_.Er
 /// prefix. Size `destination`, which shares no bytes with `indices`, with
 /// `unstripifyBound`.
 pub fn unstripify(destination: []u32, indices: []const u32, restart_index: u32, failure: *failure_.Failure) failure_.Error![]u32 {
-    try failure_.held(failure, .unstripify, check.apart(destination, indices));
+    try failure_.apart(failure, .unstripify, .{destination}, .{indices});
     const bound = try unstripifyBound(indices.len, failure);
     try failure_.held(failure, .unstripify, check.room(destination.len, bound));
     if (bound == 0) return destination[0..0]; // as in `stripify`

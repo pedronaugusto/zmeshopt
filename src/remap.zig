@@ -34,6 +34,7 @@ pub const RemapCallback = c.RemapCallback;
 /// vertex count; pass `indices == null` for unindexed input.
 pub fn generateVertexRemap(comptime V: type, destination: []u32, indices: ?[]const u32, vertices: []const V, failure: *failure_.Failure) failure_.Error!usize {
     contract.checkVertexSize(V);
+    try failure_.apart(failure, .generate_vertex_remap, .{destination}, .{ indices, vertices });
     try failure_.held(failure, .generate_vertex_remap, check.same(destination.len, vertices.len));
     if (indices) |ix| try failure_.bounded(failure, .generate_vertex_remap, ix, vertices.len);
     const index_count = if (indices) |ix| ix.len else vertices.len;
@@ -55,6 +56,7 @@ fn checkStreams(storage: *[max_streams]c.Stream, streams: []const Stream, vertex
 /// `generateVertexRemap` over multiple vertex streams (1 to 16).
 /// `destination.len` is the vertex count, which every stream holds.
 pub fn generateVertexRemapMulti(destination: []u32, indices: ?[]const u32, streams: []const Stream, failure: *failure_.Failure) failure_.Error!usize {
+    try failure_.apart(failure, .generate_vertex_remap_multi, .{destination}, .{ indices, streams });
     var storage: [max_streams]c.Stream = undefined;
     const raw = try failure_.held(failure, .generate_vertex_remap_multi, checkStreams(&storage, streams, destination.len));
     if (indices) |ix| try failure_.bounded(failure, .generate_vertex_remap_multi, ix, destination.len);
@@ -66,6 +68,7 @@ pub fn generateVertexRemapMulti(destination: []u32, indices: ?[]const u32, strea
 /// equality callback. `V`'s first 12 bytes are the position float3.
 pub fn generateVertexRemapCustom(comptime V: type, destination: []u32, indices: ?[]const u32, vertices: []const V, callback: ?RemapCallback, context: ?*anyopaque, failure: *failure_.Failure) failure_.Error!usize {
     contract.checkVertex(V, 3);
+    try failure_.apart(failure, .generate_vertex_remap_custom, .{destination}, .{ indices, vertices });
     try failure_.held(failure, .generate_vertex_remap_custom, check.same(destination.len, vertices.len));
     if (indices) |ix| try failure_.bounded(failure, .generate_vertex_remap_custom, ix, vertices.len);
     const index_count = if (indices) |ix| ix.len else vertices.len;
@@ -77,6 +80,7 @@ pub fn generateVertexRemapCustom(comptime V: type, destination: []u32, indices: 
 /// buffer is refused.
 pub fn remapVertexBuffer(comptime V: type, destination: []V, vertices: []const V, remap: []const u32, failure: *failure_.Failure) failure_.Error!void {
     contract.checkVertexSize(V);
+    try failure_.apart(failure, .remap_vertex_buffer, .{destination}, .{ vertices, remap });
     try failure_.held(failure, .remap_vertex_buffer, check.same(remap.len, vertices.len));
     try failure_.boundedRemap(failure, .remap_vertex_buffer, remap, @min(destination.len, vertices.len));
     c.meshopt_remapVertexBuffer(destination.ptr, vertices.ptr, vertices.len, @sizeOf(V), remap.ptr);
@@ -86,6 +90,7 @@ pub fn remapVertexBuffer(comptime V: type, destination: []V, vertices: []const V
 /// identity sequence (unindexed input). `destination.len` is the index count.
 /// An index whose vertex the table leaves out (`~0`) is refused.
 pub fn remapIndexBuffer(destination: []u32, indices: ?[]const u32, remap: []const u32, failure: *failure_.Failure) failure_.Error!void {
+    try failure_.apart(failure, .remap_index_buffer, .{destination}, .{ indices, remap });
     if (indices) |ix| try failure_.held(failure, .remap_index_buffer, check.same(ix.len, destination.len));
     if (indices) |ix| try failure_.bounded(failure, .remap_index_buffer, ix, remap.len) else try failure_.held(failure, .remap_index_buffer, check.room(remap.len, destination.len));
     for (0..destination.len) |at| {
@@ -98,6 +103,7 @@ pub fn remapIndexBuffer(destination: []u32, indices: ?[]const u32, remap: []cons
 /// (opposite windings preserved); returns the remaining index count. The
 /// first `key_bytes` of each vertex are the equality key.
 pub fn filterIndexBuffer(comptime V: type, destination: []u32, indices: []const u32, vertices: []const V, key_bytes: usize, failure: *failure_.Failure) failure_.Error!usize {
+    try failure_.apart(failure, .filter_index_buffer, .{destination}, .{ indices, vertices });
     try failure_.held(failure, .filter_index_buffer, check.triangles(indices.len));
     try failure_.held(failure, .filter_index_buffer, check.room(destination.len, indices.len));
     try failure_.held(failure, .filter_index_buffer, check.range(key_bytes >= 1));
@@ -110,6 +116,7 @@ pub fn filterIndexBuffer(comptime V: type, destination: []u32, indices: []const 
 /// `filterIndexBuffer` over multiple streams (1 to 16), each of
 /// `vertex_count` vertices.
 pub fn filterIndexBufferMulti(destination: []u32, indices: []const u32, vertex_count: usize, streams: []const Stream, failure: *failure_.Failure) failure_.Error!usize {
+    try failure_.apart(failure, .filter_index_buffer_multi, .{destination}, .{ indices, streams });
     try failure_.held(failure, .filter_index_buffer_multi, check.triangles(indices.len));
     try failure_.held(failure, .filter_index_buffer_multi, check.room(destination.len, indices.len));
     var storage: [max_streams]c.Stream = undefined;
@@ -122,6 +129,7 @@ pub fn filterIndexBufferMulti(destination: []u32, indices: []const u32, vertex_c
 /// first `key_bytes` of each) to one representative, for Z pre-pass or
 /// shadowmap draws with the original vertex buffer.
 pub fn generateShadowIndexBuffer(comptime V: type, destination: []u32, indices: []const u32, vertices: []const V, key_bytes: usize, failure: *failure_.Failure) failure_.Error!void {
+    try failure_.apart(failure, .generate_shadow_index_buffer, .{destination}, .{ indices, vertices });
     try failure_.held(failure, .generate_shadow_index_buffer, check.triangles(indices.len));
     try failure_.held(failure, .generate_shadow_index_buffer, check.room(destination.len, indices.len));
     try failure_.held(failure, .generate_shadow_index_buffer, check.range(key_bytes >= 1));
@@ -134,6 +142,7 @@ pub fn generateShadowIndexBuffer(comptime V: type, destination: []u32, indices: 
 /// `generateShadowIndexBuffer` over multiple streams (1 to 16), each of
 /// `vertex_count` vertices.
 pub fn generateShadowIndexBufferMulti(destination: []u32, indices: []const u32, vertex_count: usize, streams: []const Stream, failure: *failure_.Failure) failure_.Error!void {
+    try failure_.apart(failure, .generate_shadow_index_buffer_multi, .{destination}, .{ indices, streams });
     try failure_.held(failure, .generate_shadow_index_buffer_multi, check.triangles(indices.len));
     try failure_.held(failure, .generate_shadow_index_buffer_multi, check.room(destination.len, indices.len));
     var storage: [max_streams]c.Stream = undefined;
@@ -146,6 +155,7 @@ pub fn generateShadowIndexBufferMulti(destination: []u32, indices: []const u32, 
 /// same existing index, for position-only connectivity.
 pub fn generatePositionRemap(comptime V: type, destination: []u32, vertices: []const V, failure: *failure_.Failure) failure_.Error!void {
     contract.checkVertex(V, 3);
+    try failure_.apart(failure, .generate_position_remap, .{destination}, .{vertices});
     try failure_.held(failure, .generate_position_remap, check.same(destination.len, vertices.len));
     c.meshopt_generatePositionRemap(destination.ptr, contract.floatPtr(V, vertices), vertices.len, @sizeOf(V));
 }
@@ -154,6 +164,7 @@ pub fn generatePositionRemap(comptime V: type, destination: []u32, vertices: []c
 /// geometry shaders; `destination.len` must be at least `indices.len * 2`.
 pub fn generateAdjacencyIndexBuffer(comptime V: type, destination: []u32, indices: []const u32, vertices: []const V, failure: *failure_.Failure) failure_.Error!void {
     contract.checkVertex(V, 3);
+    try failure_.apart(failure, .generate_adjacency_index_buffer, .{destination}, .{ indices, vertices });
     try failure_.held(failure, .generate_adjacency_index_buffer, check.triangles(indices.len));
     try failure_.held(failure, .generate_adjacency_index_buffer, check.room(destination.len, indices.len * 2));
     try failure_.bounded(failure, .generate_adjacency_index_buffer, indices, vertices.len);
@@ -164,6 +175,7 @@ pub fn generateAdjacencyIndexBuffer(comptime V: type, destination: []u32, indice
 /// `destination.len` must be at least `indices.len * 4`.
 pub fn generateTessellationIndexBuffer(comptime V: type, destination: []u32, indices: []const u32, vertices: []const V, failure: *failure_.Failure) failure_.Error!void {
     contract.checkVertex(V, 3);
+    try failure_.apart(failure, .generate_tessellation_index_buffer, .{destination}, .{ indices, vertices });
     try failure_.held(failure, .generate_tessellation_index_buffer, check.triangles(indices.len));
     try failure_.held(failure, .generate_tessellation_index_buffer, check.room(destination.len, indices.len * 4));
     try failure_.bounded(failure, .generate_tessellation_index_buffer, indices, vertices.len);
@@ -174,6 +186,7 @@ pub fn generateTessellationIndexBuffer(comptime V: type, destination: []u32, ind
 /// primitive id; returns the used prefix of `reorder`, which must hold
 /// `vertex_count + indices.len / 3` elements worst case.
 pub fn generateProvokingIndexBuffer(destination: []u32, reorder: []u32, indices: []const u32, vertex_count: usize, failure: *failure_.Failure) failure_.Error![]u32 {
+    try failure_.apart(failure, .generate_provoking_index_buffer, .{ destination, reorder }, .{indices});
     try failure_.held(failure, .generate_provoking_index_buffer, check.triangles(indices.len));
     try failure_.held(failure, .generate_provoking_index_buffer, check.room(destination.len, indices.len));
     try failure_.held(failure, .generate_provoking_index_buffer, check.runs(reorder.len, 2, vertex_count, indices.len / 3));

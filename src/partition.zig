@@ -19,6 +19,7 @@ const contract = @import("contract.zig");
 /// `target_partition_size`, 1 or more (up to target + target/3).
 pub fn partitionClusters(comptime V: type, destination: []u32, cluster_indices: []const u32, cluster_index_counts: []const u32, vertices: []const V, target_partition_size: usize, failure: *failure_.Failure) failure_.Error!usize {
     contract.checkVertex(V, 3);
+    try failure_.apart(failure, .partition_clusters, .{destination}, .{ cluster_indices, cluster_index_counts, vertices });
     try failure_.held(failure, .partition_clusters, checkClusters(destination, cluster_indices, cluster_index_counts, target_partition_size));
     try failure_.bounded(failure, .partition_clusters, cluster_indices, vertices.len);
     try failure_.placedAt(failure, .partition_clusters, V, vertices, cluster_indices);
@@ -30,6 +31,7 @@ pub fn partitionClusters(comptime V: type, destination: []u32, cluster_indices: 
 /// Upstream allocates by `vertex_count`, and an allocation that fails ends the
 /// process: hold a count from a file to the vertices the file has.
 pub fn partitionClustersBySharing(destination: []u32, cluster_indices: []const u32, cluster_index_counts: []const u32, vertex_count: usize, target_partition_size: usize, failure: *failure_.Failure) failure_.Error!usize {
+    try failure_.apart(failure, .partition_clusters_by_sharing, .{destination}, .{ cluster_indices, cluster_index_counts });
     try failure_.held(failure, .partition_clusters_by_sharing, checkClusters(destination, cluster_indices, cluster_index_counts, target_partition_size));
     try failure_.bounded(failure, .partition_clusters_by_sharing, cluster_indices, vertex_count);
     return c.meshopt_partitionClusters(destination.ptr, cluster_indices.ptr, cluster_indices.len, cluster_index_counts.ptr, cluster_index_counts.len, null, vertex_count, 0, target_partition_size);
