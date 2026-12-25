@@ -252,7 +252,7 @@ test "shim canary: zmeshopt_shim_analyzeCoverage's shape (out-param)" {
 extern fn zmeshopt_canary_asserts() c_int;
 
 test "upstream's asserts are compiled into Debug and ReleaseSafe, and out of the other two" {
-    const on = switch (builtin.optimize) {
+    const on = switch (@import("library_options").optimize) {
         .debug, .safe => true,
         .fast, .small => false,
     };

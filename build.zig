@@ -315,6 +315,11 @@ fn suite(b: *std.Build, p: *std.Build, target: std.Build.ResolvedTarget, optimiz
     canary.root_module.addIncludePath(lib.getEmittedIncludeTree());
     canary.root_module.addCSourceFile(.{ .file = p.path("tests/abi_canary.c"), .flags = &.{"-std=c99"} });
     tests.root_module.linkLibrary(canary);
+    // The mode the C++ is built in. The hardened run raises a test's own mode
+    // to ReleaseSafe and leaves the libraries it links.
+    const library_options = b.addOptions();
+    library_options.addOption(std.lang.Optimize, "optimize", optimize);
+    tests.root_module.addOptions("library_options", library_options);
     return tests;
 }
 

@@ -3,7 +3,7 @@
   "policy": "family",
   "sources": ["src"],
   "test_roots": ["src/zmeshopt.zig"],
-  "test_dependencies": ["shakedown", "meshoptimizer_h"],
+  "test_dependencies": ["shakedown", "meshoptimizer_h", "library_options"],
   "shipped": {
     "THIRD-PARTY-NOTICES.txt": "the notice a program that links the library has to carry, for whoever ships one"
   },

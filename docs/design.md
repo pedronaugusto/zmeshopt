@@ -98,8 +98,8 @@ short destination or a count that is not whole triangles is an `assert` in
 upstream's C++. The library is built in the mode the consumer asks for, and
 the asserts are in it in Debug and ReleaseSafe and gone in ReleaseFast and
 ReleaseSmall, where the call then writes past the buffer. A test in
-`src/testing/canary.zig` measures that in the mode it is built in, by calling
-upstream with a count its first assert refuses. zmeshopt checks each
+`src/testing/canary.zig` measures that in the mode the C++ is built in, by
+calling upstream with a count its first assert refuses. zmeshopt checks each
 precondition before the call, in every build; see [Refusals](#refusals).
 
 **Three settings are process-wide.** Upstream holds them in globals, so
