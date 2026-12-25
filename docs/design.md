@@ -147,6 +147,16 @@ in one pass and looks for the position only when it refuses; the bench's
 without it. A remap table's unused entries (`~0`) map nowhere and are
 skipped.
 
+Upstream reads and writes as if every array were memory of its own, and asserts
+nothing where two meet: an output over the indices has it read an index it has
+just written, and go where that says. Every call that writes passes all its
+slices to `failure_.apart`, which refuses an output that shares a byte with an
+input or another output. The one exception is an output at the very address of
+the first input, for the calls `failure_.inPlace` lists as working in place, by
+a copy upstream makes or by reading each element before it is written. That
+switch names every call, so a new one does not compile until it has been read
+for this, and a test reads the sources for a slice `apart` was not told of.
+
 **Every assert upstream makes has an answer on record.** `ci/asserts.zig`
 reads the asserts of upstream's public functions from the pinned source and
 holds each to a row: the test that sees the call refused, or the check or the
@@ -269,9 +279,11 @@ no alignment upstream assumes is lowered. It is correct whatever order
 upstream frees in (its own `meshopt_Allocator` frees last-in first-out, and
 the adapter does not rely on it). Upstream uses every allocation unchecked
 (`meshoptimizer.h`), so an allocator that refuses ends the program
-with a panic naming the size rather than handing upstream a null. The suite
-drives the seam through a counting allocator and requires every allocation
-to be freed.
+with a panic naming the size rather than handing upstream a null. To refuse
+instead would take a patch: every function that allocates would check each
+allocation and need a way to say so, which most return types have no room for.
+The suite drives the seam through a counting allocator and requires every
+allocation to be freed.
 
 ## The ABI check
 

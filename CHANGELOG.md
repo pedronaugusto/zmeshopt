@@ -36,8 +36,11 @@ argument from an untrusted mesh reaches them.
 - `remapVertexBuffer` panicked in every build on a mesh with no indices,
   whose remap table maps every vertex nowhere.
 - `spatialClusterPoints` with a `cluster_size` of 0 divided by it.
-- `stripify` and `unstripify` took an output that is their input, and wrote
-  over the indices they had yet to read.
+- An output that shared memory with an input was taken by every call.
+  `generateVertexRemap` and its two variants, `optimizeVertexFetchRemap` and
+  `stripify`, given one buffer for both, and `optimizeVertexCache` and
+  `optimizeVertexCacheStrip`, given two that overlap, read or wrote out of
+  bounds. `unstripify` gave a wrong list.
 
 ### Breaking
 
@@ -49,19 +52,27 @@ argument from an untrusted mesh reaches them.
   past upstream's limit, a subdivision level past the last, an index whose
   vertex a remap table leaves out, and an options mask with a bit set that no
   option names.
-- Every call that computes with positions refuses one that is not finite or is
-  past `1e18`, naming the vertex in `at` by the new `Reason`
-  `value_out_of_range`. One where upstream divides by an extent, the
-  simplifiers, the spatial sorts, `remesh`, `analyzeOverdraw` and
-  `analyzeCoverage`, refuses an extent below `1e-30` that is not 0;
-  `spatialSortTriangles` divides by that of the triangles' centroids. A call
-  where upstream reads only the vertices the indices name, as the meshlet
-  builders and a `sparse` simplification, asks it of those alone. Upstream
-  converted the result to an integer, which C++ leaves undefined for a float
-  no integer holds. `opacityMapMeasure` and `opacityMapRasterize` refuse a UV
-  past `2^28` texels, `opacityMapMeasure` a target edge below `1e-20` that is
-  not 0, and `encodeFilterExp` a value that is not finite or that its bit count
-  has no exponent for.
+- Every call that computes with positions but `simplifyScale`, which cannot
+  refuse, refuses one that is not finite or is past `1e18`, naming the vertex
+  in `at` by the new `Reason` `value_out_of_range`. One where upstream divides
+  by an extent, the simplifiers, the spatial sorts, `spatialClusterPoints`,
+  `remesh`, `analyzeOverdraw` and `analyzeCoverage`, refuses an extent below
+  `1e-30` that is not 0; `spatialSortTriangles` divides by that of the
+  triangles' centroids. A call where upstream reads only the vertices the
+  indices name, as the meshlet builders and a `sparse` simplification, asks it
+  of those alone. Upstream converted the result to an integer, which C++ leaves
+  undefined for a float no integer holds. `opacityMapMeasure` and
+  `opacityMapRasterize` refuse a UV past `2^28` texels, `opacityMapMeasure` a
+  target edge below `1e-20` that is not 0, and `encodeFilterExp` a value that
+  is not finite or that its bit count has no exponent for.
+- An output that shares bytes with an input or with another output is
+  `error.Overlap` in every call, but for one pair where upstream works in place:
+  the output may start where the first input does in `optimizeVertexCache`,
+  `optimizeVertexCacheStrip`, `optimizeVertexCacheFifo`, `optimizeOverdraw`,
+  `optimizeVertexFetch`, `remapVertexBuffer`, `remapIndexBuffer`,
+  `filterIndexBuffer`, `generateShadowIndexBuffer` and their `Multi` forms,
+  `generateProvokingIndexBuffer`, `spatialSortTriangles`, `simplify`,
+  `simplifyWithAttributes`, `simplifySloppy` and `simplifyPrune`.
 - `decodeFilterOct` and `decodeFilterColor` take a `*Failure` and return
   `Error!void`. They refuse an element upstream divides by zero for: three
   components of 0, and an alpha of 0. No encoder writes either, and a target
