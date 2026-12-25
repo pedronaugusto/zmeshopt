@@ -1118,8 +1118,9 @@ test "any arguments to the surface calls are answered or refused, and stay in th
 
 comptime {
     // Every call is in one test's list.
-    @setEvalBranchQuota(200_000);
     const source = @embedFile("arguments.zig");
+    // Each name is looked for in the whole file, by way of a table of bytes.
+    @setEvalBranchQuota((source.len + 256) * @typeInfo(zmeshopt).@"struct".decl_names.len);
     const lists = source[std.mem.find(u8, source, "\ntest \"").?..];
     for (@typeInfo(zmeshopt).@"struct".decl_names) |name| {
         if (!@hasDecl(calls, name)) continue;
