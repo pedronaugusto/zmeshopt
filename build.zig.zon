@@ -22,8 +22,8 @@
             .hash = "shakedown-0.8.1-BR8U41mwHQC6oV4qjnBXnYkB3JY0hXaB0hKNI6G2yL6C",
         },
         .zcgltf = .{
-            .url = "git+https://github.com/pedronaugusto/zcgltf#0c79e031072283457423495d08daeb90128afe3f",
-            .hash = "zcgltf-0.2.0-SAWrExMYAwBIEqkhRtcN-qDMQQ3fp_WvhjEX7ilw1IJt",
+            .url = "git+https://github.com/pedronaugusto/zcgltf?ref=v0.3.0#bb36f6895bc832ddd935c55c10abddfc063c0e3e",
+            .hash = "zcgltf-0.3.0-SAWrE2DzCABnI-DB1HDM5vEX8HzgL18G-UQXW5Dbk6Ca",
         },
     },
     .dependencies = .{

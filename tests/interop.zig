@@ -116,7 +116,7 @@ test "a compressed glTF asset round-trips through zcgltf" {
     const document = try zcgltf.parse(&options, .init(json), &asset_failure);
     defer document.deinit();
     const data = document.data;
-    try zcgltf.loadBuffers(&options, data, null, &asset_failure);
+    try zcgltf.loadBuffers(data, null, &asset_failure);
     try zcgltf.validate(data, &asset_failure);
 
     const views = data.buffer_views.?;
