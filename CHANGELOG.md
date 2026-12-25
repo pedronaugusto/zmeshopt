@@ -7,40 +7,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 
 ## [Unreleased]
 
-### Security
-
-Each of these is in 0.3.0 and every release before it. Upstream asserts what
-it needs, and where its asserts are compiled out, in ReleaseFast and
-ReleaseSmall, a call that was not refused reads or writes out of bounds. An
-argument from an untrusted mesh reaches them.
-
-- `optimizeMeshlet` and `optimizeMeshletLevel` took more vertices or
-  triangles than a meshlet holds, and wrote past tables on the stack.
-  `computeMeshletBounds` did for triangles.
-- `extractMeshletIndices` took a cluster of more different vertices than a
-  meshlet holds, and wrote past `vertices`.
-- `opacityMapCompact` checked none of `levels`, `offsets` and `omm_indices`,
-  and read or wrote where they said. Entries that shared bytes made it write
-  past `data`.
-- `opacityMapRasterize` never compared the texture's bytes with its width,
-  height, stride and pitch, and read past them.
-- `simplifyWithAttributes`, `simplifyWithUpdate` and `simplifyPoints` never
-  compared the attributes' or the colors' length with their stride and the
-  vertices, and read past them; `simplifyWithUpdate` wrote past them too.
-- `simplify` and its two variants passed on an option bit no option names. One
-  makes upstream write to the vertices, which `simplify` takes as const, and
-  one makes it return indices past them.
-- `generateVertexRemapMulti`, `filterIndexBufferMulti` and
-  `generateShadowIndexBufferMulti` took streams as bare pointers, which
-  nothing could check.
-- `remapVertexBuffer` panicked in every build on a mesh with no indices,
-  whose remap table maps every vertex nowhere.
-- `spatialClusterPoints` with a `cluster_size` of 0 divided by it.
-- An output that shared memory with an input was taken by every call.
-  `generateVertexRemap` and its two variants, `optimizeVertexFetchRemap` and
-  `stripify`, given one buffer for both, and `optimizeVertexCache` and
-  `optimizeVertexCacheStrip`, given two that overlap, read or wrote out of
-  bounds. `unstripify` gave a wrong list.
+## [0.4.0] - 2026-12-25
 
 ### Breaking
 
@@ -141,6 +108,40 @@ argument from an untrusted mesh reaches them.
   shift of a negative number that upstream's SSE quaternion decoder makes. It
   was `-std=c++11`.
 - `unstripifyBound` of fewer indices than a triangle has is 0. It wrapped.
+
+### Security
+
+Each of these is in 0.3.0 and every release before it. Upstream asserts what
+it needs, and where its asserts are compiled out, in ReleaseFast and
+ReleaseSmall, a call that was not refused reads or writes out of bounds. An
+argument from an untrusted mesh reaches them.
+- `optimizeMeshlet` and `optimizeMeshletLevel` took more vertices or
+  triangles than a meshlet holds, and wrote past tables on the stack.
+  `computeMeshletBounds` did for triangles.
+- `extractMeshletIndices` took a cluster of more different vertices than a
+  meshlet holds, and wrote past `vertices`.
+- `opacityMapCompact` checked none of `levels`, `offsets` and `omm_indices`,
+  and read or wrote where they said. Entries that shared bytes made it write
+  past `data`.
+- `opacityMapRasterize` never compared the texture's bytes with its width,
+  height, stride and pitch, and read past them.
+- `simplifyWithAttributes`, `simplifyWithUpdate` and `simplifyPoints` never
+  compared the attributes' or the colors' length with their stride and the
+  vertices, and read past them; `simplifyWithUpdate` wrote past them too.
+- `simplify` and its two variants passed on an option bit no option names. One
+  makes upstream write to the vertices, which `simplify` takes as const, and
+  one makes it return indices past them.
+- `generateVertexRemapMulti`, `filterIndexBufferMulti` and
+  `generateShadowIndexBufferMulti` took streams as bare pointers, which
+  nothing could check.
+- `remapVertexBuffer` panicked in every build on a mesh with no indices,
+  whose remap table maps every vertex nowhere.
+- `spatialClusterPoints` with a `cluster_size` of 0 divided by it.
+- An output that shared memory with an input was taken by every call.
+  `generateVertexRemap` and its two variants, `optimizeVertexFetchRemap` and
+  `stripify`, given one buffer for both, and `optimizeVertexCache` and
+  `optimizeVertexCacheStrip`, given two that overlap, read or wrote out of
+  bounds. `unstripify` gave a wrong list.
 
 ## [0.3.0] - 2026-10-25
 
@@ -352,7 +353,8 @@ header declares, the experimental surface included — with:
   the way a downstream `b.dependency` does, examples that are built AND run,
   generated README numbers, and the family CI matrix.
 
-[Unreleased]: https://github.com/pedronaugusto/zmeshopt/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/pedronaugusto/zmeshopt/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/pedronaugusto/zmeshopt/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/pedronaugusto/zmeshopt/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/pedronaugusto/zmeshopt/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/pedronaugusto/zmeshopt/compare/v0.1.0...v0.1.1
