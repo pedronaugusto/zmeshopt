@@ -276,7 +276,7 @@ fn suite(b: *std.Build, p: *std.Build, target: std.Build.ResolvedTarget, optimiz
             .root_source_file = p.path("src/zmeshopt.zig"),
             .target = target,
             .optimize = optimize,
-            // The canaries' C mirrors read upstream's header, which includes <assert.h>.
+            // The C++ and the canaries' C mirrors use it.
             .link_libc = true,
             .imports = moduleImports(p, target, optimize),
         }),
@@ -304,8 +304,17 @@ fn suite(b: *std.Build, p: *std.Build, target: std.Build.ResolvedTarget, optimiz
     tests.root_module.addImport("meshoptimizer_h", header.createModule());
     // Its text, whose notice THIRD-PARTY-NOTICES.txt repeats.
     embedHeader(p, tests.root_module);
-    // The ABI canaries' C mirrors (src/testing/canary.zig), test-only.
-    tests.root_module.addCSourceFile(.{ .file = p.path("tests/abi_canary.c"), .flags = &.{"-std=c99"} });
+    // The ABI canaries' C mirrors (src/testing/canary.zig), test-only. In a
+    // library of their own: C in the module `--fuzz` rebuilds is compiled to
+    // call comparison hooks Zig's fuzzer does not define.
+    const canary = b.addLibrary(.{
+        .name = "abi-canary",
+        .linkage = .static,
+        .root_module = b.createModule(.{ .target = target, .optimize = optimize, .link_libc = true, .sanitize_c = variant.sanitize }),
+    });
+    canary.root_module.addIncludePath(lib.getEmittedIncludeTree());
+    canary.root_module.addCSourceFile(.{ .file = p.path("tests/abi_canary.c"), .flags = &.{"-std=c99"} });
+    tests.root_module.linkLibrary(canary);
     return tests;
 }
 
