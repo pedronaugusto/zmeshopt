@@ -49,7 +49,7 @@ pub fn main(init: std.process.Init) !void {
 Requires Zig 0.17.1:
 
 ```sh
-zig fetch --save git+https://github.com/pedronaugusto/zmeshopt#v0.4.0
+zig fetch --save git+https://github.com/pedronaugusto/zmeshopt#v0.5.0
 ```
 
 Then in `build.zig`:

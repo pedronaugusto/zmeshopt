@@ -7,6 +7,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-28
+
 ### Breaking
 
 - `Failure`, `Encoded` and `Resolution` are aegis 0.6.0's types; their members
