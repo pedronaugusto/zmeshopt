@@ -1,4 +1,5 @@
 {
+  "profile": "strict",
   "seams": [
     { "module": "src/c/", "rules": ["P007"], "reason": "the C boundary: every extern meshoptimizer.h declares, each held to the header at compile time by src/testing/abi.zig" },
     { "file": "src/shim.zig", "rules": ["P007"], "reason": "the externs of src/abi_shim.c, held to src/abi_shim.h by the same check" },

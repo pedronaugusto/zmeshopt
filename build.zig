@@ -195,7 +195,9 @@ pub fn dev(b: *std.Build, tools: type) void {
                 .imports = &.{.{ .name = "zmeshopt", .module = package.module("zmeshopt") }},
             }),
         });
-        examples_step.dependOn(&b.addRunArtifact(example).step);
+        const run = b.addRunArtifact(example);
+        if (std.mem.eql(u8, source, example_sources[0])) run.expectStdOutEqual("6144 corners, 1089 vertices; 2048 triangles, 2 from afar\n");
+        examples_step.dependOn(&run.step);
         check_step.dependOn(&example.step);
     }
     test_step.dependOn(examples_step);
@@ -223,6 +225,12 @@ pub fn dev(b: *std.Build, tools: type) void {
     b.step("measurements", "Print README.md's numbers block, recomputed from the tree").dependOn(&measure.step);
     test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = measurements.root_module })).step);
 
+    // The build a consumer gets, fetching nothing.
+    preflight.addConsumerCheck(b, p, .{
+        .package = "zmeshopt",
+        .program = p.path("ci/consumer.zig"),
+    });
+
     // The hardened tier runs the suite's properties with runtime safety on and
     // fuzzes them in the sanitized SIMD arm alone (`test-ubsan`); zmeshopt runs
     // no threads of its own.
@@ -236,11 +244,6 @@ pub fn dev(b: *std.Build, tools: type) void {
             .target = target,
             .optimize = optimize,
         },
-    });
-    // The build a consumer gets, fetching nothing.
-    preflight.addConsumerCheck(b, p, .{
-        .package = "zmeshopt",
-        .program = p.path("ci/consumer.zig"),
     });
 }
 
@@ -329,10 +332,11 @@ fn suite(b: *std.Build, p: *std.Build, target: std.Build.ResolvedTarget, optimiz
 /// directory is not reproducible from the manifest alone.
 const example_sources = [_][]const u8{
     "examples/usage.zig",
+    "examples/pipeline.zig",
 };
 
 /// The repository checks: each is built, its tests run, then it runs over the
-/// tree from the repository root. ci/preflight.json runs each as an extra check.
+/// tree from the repository root. ci/preflight.json names each under `checks`.
 const checks = [_]struct { name: []const u8, source: []const u8, header: bool = false, sources: bool = false }{
     .{ .name = "check-asserts", .source = "ci/asserts.zig", .header = true, .sources = true },
     .{ .name = "check-comments", .source = "ci/comments.zig" },

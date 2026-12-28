@@ -7,6 +7,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html); before
 
 ## [Unreleased]
 
+### Breaking
+
+- `Failure`, `Encoded` and `Resolution` are aegis 0.6.0's types; their members
+  are what they were. A program that hands these to aegis itself pins the same
+  version of it.
+
+### Changed
+
+- Pins aegis 0.6.0. Development on preflight 0.27.1, shakedown 0.10.1 and
+  zcgltf 0.4.1.
+- The README's example is a whole program, and prints what it made. The longer
+  one is `examples/pipeline.zig`.
+
 ## [0.4.0] - 2026-12-25
 
 ### Breaking
